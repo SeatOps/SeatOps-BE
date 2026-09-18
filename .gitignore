@@ -43,7 +43,10 @@ out/
 **/application-dev.properties
 
 # 개인 분석 노트 (정본은 Obsidian 볼트). 리팩토링용 신규 repo에서 정리 후 공유 예정
-docs/
+# ADR(docs/adr/)은 예외 - 팀에 공유할 설계 결정 기록이라 커밋 대상
+docs/*
+!docs/adr/
+!docs/adr/**
 
 # Mac OS
 .DS_Store

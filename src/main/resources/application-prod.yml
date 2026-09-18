@@ -1,0 +1,31 @@
+server:
+  port: 8080
+
+spring:
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: ${PROD_DB_URL}
+    username: ${PROD_DB_USERNAME}
+    password: ${PROD_DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 20
+      minimum-idle: 20
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: true
+  flyway:
+    locations: classpath:db/migration/common,classpath:db/migration/prod
+    enabled: true
+    baseline-on-migrate: true
+    repair-on-migrate: true
+  security:
+    oauth2:
+      client:
+        registration:
+          naver:
+            redirect-uri: ${PROD_NAVER_REDIRECT_URI}
+
+logging:
+  level:
+    org.hibernate.SQL: debug
