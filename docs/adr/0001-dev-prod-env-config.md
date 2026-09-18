@@ -28,7 +28,7 @@ v2(`SeatOps/SeatOps-BE`)는 다음 이유로 새 리포에서 시작:
 `application-dev.yml` / `application-prod.yml`을 **지금** `local`/`docker` 프로필과 동일한 방식으로 전환한다:
 - datasource url/username/password, naver redirect-uri를 전부 `${DEV_DB_URL}`, `${DEV_DB_USERNAME}`, `${DEV_DB_PASSWORD}`, `${DEV_NAVER_REDIRECT_URI}` (prod는 `PROD_*`) 플레이스홀더로 교체
 - `.env` / `.env.example`에 해당 키를 빈 값으로 추가 — 실제 값은 신규 RDS 인프라 프로비저닝이 끝나는 대로 채움
-- v1의 기존 실제 값(`sidaewon-db` 호스트, `sidaewon`/`tleodnjs12!` 등)은 **폐기** — 새 인프라를 파는 순간 어차피 재사용되지 않는 값이라 이관하지 않음
+- v1의 기존 실제 값(`sidaewon-db` 호스트, DB 계정/비밀번호 등)은 **폐기** — 새 인프라를 파는 순간 어차피 재사용되지 않는 값이라 이관하지 않음
 
 파일을 통째로 빼서 나중에 다시 만드는 대안은 채택하지 않음: 구조(플레이스홀더 매핑, flyway locations, hikari pool 크기 등)는 이미 확정 가능한 정보이고, 지금 만들어둬도 비용이 거의 없으며, 3~6주 뒤 실제로 필요해질 것이 확실하기 때문.
 

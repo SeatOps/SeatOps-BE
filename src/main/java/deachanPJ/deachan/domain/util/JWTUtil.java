@@ -4,24 +4,28 @@ package deachanPJ.deachan.domain.util;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
+import jakarta.annotation.PostConstruct;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
 
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
 
+@Component
 public class JWTUtil {
 
-    private static final SecretKey secretKey;
-    private static final Long accessTokenExpiresIn;
-    private static final Long refreshTokenExpiresIn;
+    private static SecretKey secretKey;
+    private static final Long accessTokenExpiresIn = 3600L * 1000; // 1시간
+    private static final Long refreshTokenExpiresIn = 86400L * 1000; // 1일
 
-    static  {
-        String secretKeyString = "ajsidaewonyghjjhgyyksephyseatops";
+    @Value("${JWT_SECRET_KEY}")
+    private String secretKeyString;
+
+    @PostConstruct
+    private void init() {
         secretKey = new SecretKeySpec(secretKeyString.getBytes(StandardCharsets.UTF_8), Jwts.SIG.HS256.key().build().getAlgorithm());
-
-        accessTokenExpiresIn = 3600L * 1000; // 1시간
-        refreshTokenExpiresIn = 86400L * 1000; // 1일
     }
 
     // JWT 클레임 username 파싱
