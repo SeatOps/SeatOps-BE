@@ -1,0 +1,13 @@
+# 불필요한 파일 ignore
+.git
+.gradle
+out
+.idea
+*.iml
+
+.env
+.env.*
+application-prod.yml
+application-local.yml
+
+README.md
