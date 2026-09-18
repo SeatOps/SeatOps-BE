@@ -43,10 +43,20 @@ out/
 **/application-dev.properties
 
 # 개인 분석 노트 (정본은 Obsidian 볼트). 리팩토링용 신규 repo에서 정리 후 공유 예정
-# ADR(docs/adr/)은 예외 - 팀에 공유할 설계 결정 기록이라 커밋 대상
+# ADR(docs/adr/), ARCHITECTURE.md는 예외 - 팀에 공유할 문서라 커밋 대상
 docs/*
 !docs/adr/
 !docs/adr/**
+!docs/ARCHITECTURE.md
+
+# graphify 산출물 - 팀 공유용 결과물(graph.html/graph.json/GRAPH_REPORT.md)만 커밋,
+# 로컬 머신 경로가 박힌 내부 북키핑 파일/캐시는 제외
+graphify-out/.graphify_python
+graphify-out/.graphify_root
+graphify-out/manifest.json
+graphify-out/cost.json
+graphify-out/cache/
+!graphify-out/graph.html
 
 # Mac OS
 .DS_Store
@@ -270,5 +280,6 @@ src/main/resources/db/performance-seed.sql
 # Local Git worktrees
 .worktrees/
 
-# graphify 로컬 분석 산출물 (재생성 가능, 커밋 제외)
-graphify-out/
+# graphify 산출물 예외 (파일 뒤쪽 *.html 규칙보다 나중에 와야 실제로 적용됨)
+!graphify-out/graph.html
+
