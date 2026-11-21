@@ -266,8 +266,10 @@ monitoring/grafana/dashboards
 src/main/resources/db/dummy-data.sql
 src/main/resources/db/performance-seed.sql
 
-# k6 load test files
-/k6/
+# k6 load test results (스크립트·시드·REPORT.md는 팀 공유용으로 커밋, 실행 산출물만 제외)
+/k6/results/
+# 위 Web 섹션의 *.js 규칙보다 뒤에 있어야 k6 스크립트가 커밋됨
+!/k6/**/*.js
 
 # 도메인별 로컬 작업 지침 및 기술 문서
 /src/main/java/**/AGENTS.md

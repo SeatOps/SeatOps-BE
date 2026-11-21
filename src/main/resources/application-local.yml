@@ -24,3 +24,11 @@ spring:
         registration:
           naver:
             redirect-uri: http://localhost:8080/login/oauth2/code/naver
+
+# k6 부하테스트 중 HikariCP 지표(hikaricp.connections.*)를 보기 위해 local에서만 metrics까지 노출
+# /actuator/** 는 SecurityConfig의 anyRequest().authenticated()에 걸리므로 로그인 토큰이 있어야 조회됨
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,metrics

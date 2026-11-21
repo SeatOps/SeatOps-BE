@@ -49,6 +49,9 @@ dependencies {
 	//validation 검증
 	implementation 'org.springframework.boot:spring-boot-starter-validation'
 
+	// 부하테스트 시 HikariCP 커넥션 풀 지표 관찰용 (엔드포인트 노출 범위는 프로필별 yml에서 제어)
+	implementation 'org.springframework.boot:spring-boot-starter-actuator'
+
 	//flyway 의존성 추가
 	implementation 'org.springframework.boot:spring-boot-starter-flyway'
 	implementation 'org.flywaydb:flyway-mysql'
