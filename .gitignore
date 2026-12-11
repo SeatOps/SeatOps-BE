@@ -48,6 +48,9 @@ docs/*
 !docs/adr/
 !docs/adr/**
 !docs/ARCHITECTURE.md
+!docs/erd-design.md
+!docs/rbac-design.md
+!docs/seat-template-design.md
 
 # graphify 산출물 - 팀 공유용 결과물(graph.html/graph.json/GRAPH_REPORT.md)만 커밋,
 # 로컬 머신 경로가 박힌 내부 북키핑 파일/캐시는 제외
