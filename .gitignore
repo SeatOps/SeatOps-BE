@@ -274,8 +274,8 @@ src/main/resources/db/performance-seed.sql
 /src/main/java/**/CLAUDE.md
 /docs/superpowers/
 /.superpowers/
-# 루트 로컬 작업 지침 (개인용, 커밋 제외)
-/CLAUDE.md
+# 개인용 Claude 설정 (커밋 제외). 루트 CLAUDE.md는 @AGENTS.md 한 줄이라 커밋 대상
+CLAUDE.local.md
 
 # Local Git worktrees
 .worktrees/

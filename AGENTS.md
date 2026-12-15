@@ -1,0 +1,103 @@
+# SeatOps 백엔드 AI 작업 규칙
+
+원본: 볼트 06 AI 도구/AI 공통 규칙 (볼트 경로는 환경변수 SEATOPS_VAULT 로 찾는다. 경로를 직접 적지 않는다.)
+이 파일이 규칙의 유일한 원본이다. CLAUDE.md 같은 도구별 파일은 이 파일을 가리키기만 한다.
+공통 규칙을 바꿀 때는 볼트 → 백엔드 AGENTS.md → 프론트 AGENTS.md 순서로 함께 고친다.
+
+## 공통 규칙 (볼트 원본 복사본)
+
+### 1. 옵시디언 확인
+- 작업 전에 해당 기능의 기능명세(02 설계/기능명세서)와 API 명세(02 설계/API 명세서)만 읽는다. 볼트 전체를 읽지 않는다.
+- 클래스·변수·API 필드·화면 문구는 용어집(유비쿼터스 언어)의 표준어와 코드 이름을 따른다.
+- 용어집에 없는 새 용어가 필요하면 임의로 만들지 않고 제안만 한다.
+
+### 2. 피그마 확인
+- 백엔드는 API 응답 필드가 명세만으로 애매할 때만 조회한다. 파일 전체를 조회하지 않고 필요한 노드만 본다.
+
+### 3. 서로 다르면 멈추고 묻기
+- 볼트·피그마·코드 내용이 서로 다르면 어느 한쪽에 맞추지 말고 멈추고 사람에게 묻는다.
+
+### 4. 볼트 문서 수정
+- AI는 볼트 문서를 직접 고치지 않고 수정안만 제안한다.
+- 팀이 검토한 뒤 고쳐 달라고 요청하면 그때 고친다. 고칠 때는 문서 맨 아래 변경 기록에 한 줄 추가하고 작성자는 "요청자 (AI)"로 적는다.
+
+## 구조
+
+- 목표 구조는 헥사고날이다. 호출 흐름: Controller → Request/Command → UseCase → Service → Domain → Port/Adapter → Repository/JPA
+- 패키지 이름은 usecase / repository 스타일을 쓴다. port/in, port/out 은 쓰지 않는다.
+- 전환기 공존: 새 도메인은 헥사고날로 만든다. 기존 MVC 코드(domain/classroom, domain/user 등)는 작업에 필요한 부분만 고치고 구조는 유지한다.
+- 새 코드가 기존 MVC 코드를 쓸 때는 인터페이스를 거친다.
+- 헥사고날 전환은 refactor/{domain}/... 브랜치에서 계획 승인을 받은 뒤에만 한다.
+- 레거시 vs v3: 현재 ADMIN/USER/GUEST 역할과 네이버 OAuth2는 레거시다. 신규·리팩토링 코드는 ERD v3(SUPER_ADMIN/ACADEMY_ADMIN/STUDENT, 자체 로그인, academy_id 멀티테넌트)를 따른다.
+- 객체 변환은 MapStruct를 쓴다. 의존성 추가는 아래 승인 영역이다.
+
+## 차단과 승인
+
+| 등급 | 대상 | 수단 |
+|---|---|---|
+| 차단 | AI의 git commit, git push | 이 규칙 + Claude 훅 + Antigravity 훅 |
+| 차단 | .env* 파일 수정 | Claude 훅 + Antigravity 훅 |
+| 차단 | 이미 git에 있는 **/db/migration/**/V*.sql 수정 (새 V 파일 추가는 허용) | Claude 훅 + Antigravity 훅 + CI |
+| 승인 후 진행 | build.gradle 의존성, Security·JWT·필터, API 계약(URL·요청/응답 필드), 새 Flyway 마이그레이션 | 이 규칙 |
+
+- AI는 커밋·푸시를 직접 하지 않는다. 변경을 알려 주면 사람이 diff를 보고 커밋한다.
+- 훅이 없는 도구(Codex)도 위 표를 똑같이 지킨다. 마지막 방어선은 CI다.
+- 훅이 막으면 우회하지 말고 이유를 사람에게 알린다.
+- 훅은 .claude/settings.json, .agents/hooks.json 에 있고 Windows PowerShell(추가 설치 없음)로 돈다. 다른 OS나 훅이 없는 도구는 위 규칙과 CI가 방어선이다.
+- 훅 수정 후 확인: powershell.exe -NoProfile -ExecutionPolicy Bypass -File .claude/hooks/test-guard.ps1 (Antigravity는 .agents/hooks/test-guard.ps1)
+
+## 계획 승인
+
+- 새 기능, 파일 3개 이상 변경, 위 승인 영역 → 계획(바꿀 파일·계층·테스트)을 먼저 보여 주고 승인을 기다린다.
+- 파일 1~2개 수정 → 무엇을 고칠지 한 줄 말하고 바로 수정한다. 사람은 커밋 전 diff로 확인한다.
+
+## 완료 기준
+
+- 테스트가 통과해야 "완료"다. 명령: ./gradlew test (Windows PowerShell: .\gradlew.bat test)
+- 로컬 MySQL 미기동 등으로 못 돌리면 "미실행"으로 보고한다. 통과로 치지 않는다.
+- 실패하면 최대 3회까지 고쳐 다시 돌린다. 그래도 실패하면 멈추고 원인을 보고한다.
+
+## 답변·커밋 형식
+
+- 답변은 한국어로, 결론 한 문장 → 쉬운 말 설명 → 간결하게(군더더기 없이) 쓴다.
+- 커밋은 AI가 메시지 초안만 제안한다. 제목 `type(domain): 결론 한 문장`, 본문은 쉬운 말 2~3줄.
+- type 은 feat / fix / refactor / docs / test / chore 중 하나다.
+
+## 브랜치 (경량 Git Flow)
+
+- main 은 배포, develop 은 개발 기본 브랜치다.
+- 작업 브랜치: feature|fix|refactor|docs|test|chore/{domain}/{영어-kebab-설명}. develop 에서 만들어 develop 으로 PR 한다.
+- hotfix/{설명}: main 에서 만들어 main 과 develop 으로 PR 한다.
+- develop·main 에 직접 푸시하지 않는다. PR + 리뷰 1명 + CI 통과가 필요하다.
+- 리뷰어가 24시간 무응답이면 사유를 PR에 적고 셀프 머지할 수 있다.
+
+## 테스트
+
+| 층 | 언제 |
+|---|---|
+| 서비스 단위 테스트 | 기능마다 1개 이상 필수. 포트는 mock, Spring 없이. 시간 규칙은 고정 Clock 사용 |
+| @WebMvcTest | API 계약을 새로 만들거나 바꿀 때만 |
+| 리포지토리 테스트(MySQL) | 직접 쓴 쿼리·락이 있을 때만 |
+| 통합 테스트 @SpringBootTest | 핵심 시나리오만, 팀 상한 10개. 컨텍스트를 공유하고 느려지면 @Tag("slow") 로 분리 |
+
+핵심 통합 시나리오:
+1. 같은 좌석 동시 예약·변경 → 1명만 성공, 실패자는 기존 좌석 유지
+2. 같은 회차 중복 예약 거부
+3. 진행 중 회차 삭제 거부, "이후 전체" 삭제 시 진행 중 회차만 건너뜀
+4. 끝나지 않은 수업(예약 오픈 전·후 모두)이 쓰는 좌석 템플릿 삭제 거부
+5. 예정 예약이 있는 학생 강제 탈퇴 거부
+6. 권한: STUDENT 는 관리자 API 403, ACADEMY_ADMIN 은 SUPER_ADMIN 전용 API 거부, 다른 학생 예약 취소 거부
+7. 로그아웃·변조 토큰 재발급 거부
+8. 좌석 템플릿 수정 → 새 버전 생성, 오픈 전 회차만 이동(예약 있는 회차 제외), 동시 수정 시 낙관적 락
+9. 학원 간 격리: 다른 학원의 관리자·학생이 접근하면 거부
+
+## 팀 스킬
+
+- new-domain: 헥사고날 도메인 뼈대를 만든다.
+- plan-feature: 볼트 명세를 읽고 변경 계획을 세워 승인을 기다린다.
+- 원본은 .agents/skills/{이름}/SKILL.md 다.
+
+## 자주 하는 실수
+
+AI가 실수하면 날짜와 한 줄을 여기에 추가한다. 같은 실수가 반복되면 훅이나 CI 검사로 승격한다.
+
