@@ -1,4 +1,4 @@
-﻿﻿# SeatOps AI 차단 훅 공용 판정 함수 (도구 중립)
+﻿# SeatOps AI 차단 훅 공용 판정 함수 (도구 중립)
 # Claude 훅(.claude/hooks/guard.ps1)과 Antigravity 훅(.agents/hooks/guard.ps1)이 함께 불러 쓴다.
 # 차단 대상: AI의 git commit/push, .env* 쓰기(.env.example 제외), 이미 git에 있는 db/migration 하위 V*.sql 수정.
 # 새 V*.sql 파일 만들기와 그 밖의 파일 수정은 막지 않는다.

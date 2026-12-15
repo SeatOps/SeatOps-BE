@@ -19,9 +19,9 @@ function Invoke-Hook([string]$exe, [string]$arguments, [string]$workDir, [string
     $p.StandardInput.BaseStream.Write($bytes, 0, $bytes.Length)
     $p.StandardInput.Close()
     $out = $p.StandardOutput.ReadToEnd()
-    [void]$p.StandardError.ReadToEnd()
+    $err = $p.StandardError.ReadToEnd()
     $p.WaitForExit()
-    return @{ Out = $out.Trim(); ExitCode = $p.ExitCode }
+    return @{ Out = $out.Trim(); ExitCode = $p.ExitCode; Err = $err.Trim() }
 }
 
 # 케이스 목록: kind(cmd|file), 값, 막혀야 하는가
@@ -103,6 +103,18 @@ function Get-GuardCases([string]$repo) {
 function Assert-Case([string]$label, [bool]$ok, [string]$detail) {
     if ($ok) { $script:Pass++; Write-Host "  통과  $label" }
     else { $script:Fail++; Write-Host "  실패  $label  -> $detail" -ForegroundColor Red }
+}
+
+# .ps1 파일은 UTF-8 BOM 이 정확히 한 번 있어야 한다(없으면 한글이 깨지고, 두 번이면 첫 줄이 명령으로 해석된다).
+function Assert-SingleBom([string]$repo) {
+    $bom = [byte[]](0xEF, 0xBB, 0xBF)
+    foreach ($dir in '.agents', '.claude') {
+        foreach ($f in (Get-ChildItem -Recurse -Filter *.ps1 (Join-Path $repo $dir))) {
+            $b = [System.IO.File]::ReadAllBytes($f.FullName)
+            $single = ($b.Length -ge 6) -and ($b[0] -eq $bom[0]) -and ($b[1] -eq $bom[1]) -and ($b[2] -eq $bom[2]) -and -not (($b[3] -eq $bom[0]) -and ($b[4] -eq $bom[1]) -and ($b[5] -eq $bom[2]))
+            Assert-Case "BOM 한 번: $dir/$($f.Name)" $single '맨 앞 UTF-8 BOM 이 없거나 두 번 있음'
+        }
+    }
 }
 
 function Complete-Tests {

@@ -16,7 +16,7 @@ function Test-One([string]$label, [string]$stdin, [bool]$expectDeny) {
     } catch { $denied = $false }
     $validJson = $true
     try { $null = $r.Out | ConvertFrom-Json } catch { $validJson = $false }
-    Assert-Case $label (($r.ExitCode -eq 0) -and $validJson -and ($denied -eq $expectDeny)) "exit=$($r.ExitCode) out=$($r.Out)"
+    Assert-Case $label (($r.ExitCode -eq 0) -and $validJson -and ($denied -eq $expectDeny) -and ($r.Err -eq '')) "exit=$($r.ExitCode) out=$($r.Out) err=$($r.Err)"
 }
 
 Write-Host "Antigravity 훅 테스트 (repo: $repo)"
@@ -38,4 +38,5 @@ Test-One '거부 edit_file Path=.env' ($ef2 | ConvertTo-Json -Depth 6 -Compress)
 Assert-Case 'hooks.json 에 run_command 와 파일 쓰기 매처가 모두 있다' (($groups.Count -ge 2) -and ($groups[0].matcher -eq 'run_command') -and ($groups[1].matcher -match 'write_file') -and ($groups[1].matcher -match 'edit_file')) ($groups | ConvertTo-Json -Compress)
 Test-One '허용 깨진 입력(통과)' 'not json' $false
 
+Assert-SingleBom $repo
 Complete-Tests
