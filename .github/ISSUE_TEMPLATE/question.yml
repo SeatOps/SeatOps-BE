@@ -1,0 +1,34 @@
+name: "질문"
+description: "코드, 설계, 명세에 대해 팀에 묻고 싶을 때 씁니다."
+title: "[QUESTION] "
+labels: ["question"]
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: "질문"
+      description: "무엇이 궁금한가요? 한 가지씩 구체적으로 적어 주세요."
+      placeholder: "예) 회차 삭제 시 이미 시작한 회차는 어떻게 처리해야 하나요?"
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: "배경"
+      description: "어떤 작업 중에 생긴 질문인가요?"
+    validations:
+      required: true
+  - type: textarea
+    id: tried
+    attributes:
+      label: "찾아본 것"
+      description: "읽어 본 명세·코드·문서와 지금 생각하는 답. 답하는 사람의 시간을 줄여 줍니다."
+    validations:
+      required: false
+  - type: textarea
+    id: references
+    attributes:
+      label: "관련 코드·링크"
+      render: java
+    validations:
+      required: false

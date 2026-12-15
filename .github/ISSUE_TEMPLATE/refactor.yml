@@ -1,0 +1,49 @@
+name: "리팩토링"
+description: "동작은 그대로 두고 구조를 개선할 때 씁니다."
+title: "[REFACTOR] "
+labels: ["refactor"]
+body:
+  - type: textarea
+    id: target
+    attributes:
+      label: "대상"
+      description: "어떤 도메인·클래스·메서드를 고치나요?"
+      placeholder: "예) domain/classroom 예약 로직을 UseCase·Service·Port로 분리"
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: "AS-IS / TO-BE"
+      description: "지금 무엇이 문제이고, 끝나면 무엇이 나아지나요?"
+      value: |
+        - AS-IS: 
+        - TO-BE: 
+    validations:
+      required: true
+  - type: textarea
+    id: tasks
+    attributes:
+      label: "작업 목록"
+      value: |
+        - [ ] 
+        - [ ] 
+    validations:
+      required: true
+  - type: checkboxes
+    id: dod
+    attributes:
+      label: "점검 사항"
+      options:
+        - label: "동작·API 응답은 바뀌지 않는다 (바뀌면 기능 요청으로 따로 연다)"
+          required: true
+        - label: "리팩토링 전후 모두 ./gradlew test가 통과한다"
+          required: true
+        - label: "헥사고날 전환이면 refactor/{domain}/... 브랜치에서 계획 승인을 받았다"
+  - type: textarea
+    id: references
+    attributes:
+      label: "참고"
+      description: "관련 이슈·문서."
+    validations:
+      required: false
