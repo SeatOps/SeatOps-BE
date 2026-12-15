@@ -1,13 +1,13 @@
-name: "기능 요청"
+name: "✨ 기능 요청"
 description: "새 기능이나 API를 만들 때 씁니다."
 title: "[FEAT] "
-labels: ["feat"]
+labels: ["✨ 기능"]
 body:
   - type: textarea
     id: background
     attributes:
       label: "배경과 목적"
-      description: "왜 필요한가요? 어떤 사용자(STUDENT, ACADEMY_ADMIN 등)의 어떤 문제를 푸나요?"
+      description: "왜 필요한가요? 어떤 사용자(STUDENT, ACADEMY_ADMIN 등)가 겪는 어떤 문제인가요?"
       placeholder: "예) 학생이 같은 회차에 중복 예약하지 못하게 막아야 합니다."
     validations:
       required: true
@@ -15,7 +15,7 @@ body:
     id: requirements
     attributes:
       label: "요구사항"
-      description: "동작과 API를 구체적으로 적어 주세요. 명세가 있으면 기능 코드(예: ADM-001)나 링크를 함께 적습니다."
+      description: "동작과 API를 구체적으로 적어 주세요. 명세가 있으면 기능 코드(예: ADM-001)나 링크를 함께 적어 주세요."
       placeholder: |
         - POST /api/... 요청 시 같은 회차 예약이 있으면 거부한다
         - 실패하면 기존 좌석을 유지한다
@@ -35,7 +35,7 @@ body:
     id: approval
     attributes:
       label: "승인 영역 해당 여부"
-      description: "해당하면 체크하세요. 구현 전에 계획 승인이 필요합니다. (AGENTS.md '차단과 승인')"
+      description: "해당하면 체크해 주세요. 구현하기 전에 계획 승인을 받아야 합니다. (AGENTS.md '차단과 승인')"
       options:
         - label: "API 계약 변경 (URL·요청/응답 필드)"
         - label: "새 Flyway 마이그레이션"
@@ -45,6 +45,6 @@ body:
     id: references
     attributes:
       label: "참고"
-      description: "명세·피그마·관련 이슈 번호."
+      description: "관련 명세·피그마·이슈 번호를 적어 주세요."
     validations:
       required: false

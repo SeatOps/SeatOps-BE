@@ -1,7 +1,7 @@
-name: "문서"
+name: "📝 문서"
 description: "README, ADR, 아키텍처·API 문서를 쓰거나 고칠 때 씁니다."
 title: "[DOCS] "
-labels: ["docs"]
+labels: ["📝 문서"]
 body:
   - type: textarea
     id: what

@@ -1,7 +1,7 @@
-name: "리팩토링"
+name: "♻️ 리팩토링"
 description: "동작은 그대로 두고 구조를 개선할 때 씁니다."
 title: "[REFACTOR] "
-labels: ["refactor"]
+labels: ["♻️ 리팩토링"]
 body:
   - type: textarea
     id: target
@@ -44,6 +44,6 @@ body:
     id: references
     attributes:
       label: "참고"
-      description: "관련 이슈·문서."
+      description: "관련 이슈·문서를 적어 주세요."
     validations:
       required: false
