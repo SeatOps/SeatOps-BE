@@ -1,7 +1,7 @@
-name: "Chore (빌드·설정·CI)"
-description: "기능과 무관한 빌드, 설정, CI, 의존성 작업에 씁니다."
+name: "🔧 설정·잡무 (빌드·설정·CI)"
+description: "기능과 상관없는 빌드·설정·CI·의존성 작업에 씁니다."
 title: "[CHORE] "
-labels: ["chore"]
+labels: ["🔧 설정·잡무"]
 body:
   - type: textarea
     id: what
@@ -34,7 +34,7 @@ body:
     id: approval
     attributes:
       label: "승인 영역 해당 여부"
-      description: "해당하면 체크하세요. 진행 전에 계획 승인이 필요합니다."
+      description: "해당하면 체크해 주세요. 작업을 시작하기 전에 계획 승인을 받아야 합니다."
       options:
         - label: "build.gradle 의존성"
         - label: "Security·JWT·필터"

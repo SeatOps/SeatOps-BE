@@ -1,7 +1,7 @@
-name: "질문"
+name: "❓ 질문"
 description: "코드, 설계, 명세에 대해 팀에 묻고 싶을 때 씁니다."
 title: "[QUESTION] "
-labels: ["question"]
+labels: ["❓ 질문"]
 body:
   - type: textarea
     id: question
@@ -22,7 +22,7 @@ body:
     id: tried
     attributes:
       label: "찾아본 것"
-      description: "읽어 본 명세·코드·문서와 지금 생각하는 답. 답하는 사람의 시간을 줄여 줍니다."
+      description: "읽어 본 명세·코드·문서와 지금 생각하는 답을 적어 주세요. 답하는 사람이 시간을 아낄 수 있습니다."
     validations:
       required: false
   - type: textarea
