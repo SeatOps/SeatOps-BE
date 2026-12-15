@@ -1,7 +1,7 @@
 # SeatOps 백엔드 AI 작업 규칙
 
 원본: 볼트 06 AI 도구/AI 공통 규칙 (볼트 경로는 환경변수 SEATOPS_VAULT 로 찾는다. 경로를 직접 적지 않는다.)
-이 파일이 규칙의 유일한 원본이다. CLAUDE.md 같은 도구별 파일은 이 파일을 가리키기만 한다.
+저장소 안에서 규칙 내용은 이 파일 하나에만 쓴다. CLAUDE.md 같은 도구별 파일은 이 파일을 가리키기만 한다.
 공통 규칙을 바꿀 때는 볼트 → 백엔드 AGENTS.md → 프론트 AGENTS.md 순서로 함께 고친다.
 
 ## 공통 규칙 (볼트 원본 복사본)
@@ -13,6 +13,7 @@
 
 ### 2. 피그마 확인
 - 백엔드는 API 응답 필드가 명세만으로 애매할 때만 조회한다. 파일 전체를 조회하지 않고 필요한 노드만 본다.
+- 화면 링크는 볼트의 디자인 페이지에서 찾는다.
 
 ### 3. 서로 다르면 멈추고 묻기
 - 볼트·피그마·코드 내용이 서로 다르면 어느 한쪽에 맞추지 말고 멈추고 사람에게 묻는다.
@@ -42,6 +43,7 @@
 
 - AI는 커밋·푸시를 직접 하지 않는다. 변경을 알려 주면 사람이 diff를 보고 커밋한다.
 - 훅이 없는 도구(Codex)도 위 표를 똑같이 지킨다. 마지막 방어선은 CI다.
+- git pre-commit 훅은 사람과 AI를 구분하지 못해 쓰지 않는다.
 - 훅이 막으면 우회하지 말고 이유를 사람에게 알린다.
 - 훅은 .claude/settings.json, .agents/hooks.json 에 있고 Windows PowerShell(추가 설치 없음)로 돈다. 다른 OS나 훅이 없는 도구는 위 규칙과 CI가 방어선이다.
 - 훅 수정 후 확인: powershell.exe -NoProfile -ExecutionPolicy Bypass -File .claude/hooks/test-guard.ps1 (Antigravity는 .agents/hooks/test-guard.ps1)
@@ -68,6 +70,7 @@
 - main 은 배포, develop 은 개발 기본 브랜치다.
 - 작업 브랜치: feature|fix|refactor|docs|test|chore/{domain}/{영어-kebab-설명}. develop 에서 만들어 develop 으로 PR 한다.
 - hotfix/{설명}: main 에서 만들어 main 과 develop 으로 PR 한다.
+- release/* 브랜치는 배포 안정화 기간이 필요해지면 추가한다.
 - develop·main 에 직접 푸시하지 않는다. PR + 리뷰 1명 + CI 통과가 필요하다.
 - 리뷰어가 24시간 무응답이면 사유를 PR에 적고 셀프 머지할 수 있다.
 
@@ -90,6 +93,14 @@
 7. 로그아웃·변조 토큰 재발급 거부
 8. 좌석 템플릿 수정 → 새 버전 생성, 오픈 전 회차만 이동(예약 있는 회차 제외), 동시 수정 시 낙관적 락
 9. 학원 간 격리: 다른 학원의 관리자·학생이 접근하면 거부
+
+위 목록 밖의 규칙은 통합 테스트로 늘리지 말고 서비스 단위 테스트로 쓴다. 예: 승인 전 계정 로그인 거부, 재발급 후 옛 수업 코드 거부, 예약 오픈 전·마감·시작 후 취소·변경 기간 밖.
+
+## CI
+
+- GitHub Actions가 develop·main 대상 PR에서 돈다. mysql:8.0 서비스 컨테이너로 ./gradlew build 를 실행한다.
+- 이미 있는 마이그레이션 V*.sql 이 수정·삭제되면 CI가 실패한다. 새 V 파일 추가는 통과한다.
+- 로컬에서 ./gradlew test 가 통과해도 CI 통과 전에는 머지하지 않는다.
 
 ## 팀 스킬
 
