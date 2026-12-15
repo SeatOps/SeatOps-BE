@@ -1,0 +1,58 @@
+name: "버그 제보"
+description: "기대와 다르게 동작하는 것을 발견했을 때 씁니다."
+title: "[FIX] "
+labels: ["fix"]
+body:
+  - type: textarea
+    id: symptom
+    attributes:
+      label: "증상"
+      description: "무엇이 잘못됐나요? 한두 문장으로 적어 주세요."
+      placeholder: "예) 같은 좌석에 두 명이 동시에 예약하면 둘 다 성공 응답을 받습니다."
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: "재현 방법"
+      description: "요청(URL·바디)과 순서를 적어 주세요. 다른 사람이 따라 하면 같은 결과가 나와야 합니다."
+      value: |
+        1. 
+        2. 
+        3. 
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: "기대한 동작 / 실제 동작"
+      value: |
+        - 기대: 
+        - 실제: 
+    validations:
+      required: true
+  - type: dropdown
+    id: environment
+    attributes:
+      label: "발생 환경"
+      options:
+        - "Local"
+        - "Dev"
+        - "Prod"
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: "로그 / 스택 트레이스"
+      description: "비밀번호·토큰 같은 민감정보는 지우고 붙여 주세요."
+      render: text
+    validations:
+      required: false
+  - type: textarea
+    id: cause
+    attributes:
+      label: "원인 (아는 경우)"
+      description: "짐작되는 원인이나 의심 가는 코드 위치."
+    validations:
+      required: false
