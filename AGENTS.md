@@ -36,7 +36,7 @@
 | 등급 | 대상 | 수단 |
 |---|---|---|
 | 차단 | AI의 git commit, git push | 이 규칙 + Claude 훅 + Antigravity 훅 |
-| 차단 | .env* 파일 수정 | Claude 훅 + Antigravity 훅 |
+| 차단 | .env* 파일 수정 (비밀값 없는 .env.example 은 허용) | Claude 훅 + Antigravity 훅 |
 | 차단 | 이미 git에 있는 **/db/migration/**/V*.sql 수정 (새 V 파일 추가는 허용) | Claude 훅 + Antigravity 훅 + CI |
 | 승인 후 진행 | build.gradle 의존성, Security·JWT·필터, API 계약(URL·요청/응답 필드), 새 Flyway 마이그레이션 | 이 규칙 |
 

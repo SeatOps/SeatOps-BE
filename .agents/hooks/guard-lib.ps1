@@ -1,11 +1,11 @@
 ﻿# SeatOps AI 차단 훅 공용 판정 함수 (도구 중립)
 # Claude 훅(.claude/hooks/guard.ps1)과 Antigravity 훅(.agents/hooks/guard.ps1)이 함께 불러 쓴다.
-# 차단 대상: AI의 git commit/push, .env* 쓰기, 이미 git에 있는 db/migration 하위 V*.sql 수정.
+# 차단 대상: AI의 git commit/push, .env* 쓰기(.env.example 제외), 이미 git에 있는 db/migration 하위 V*.sql 수정.
 # 새 V*.sql 파일 만들기와 그 밖의 파일 수정은 막지 않는다.
 # 문자열은 모두 \ 를 / 로 바꾼 뒤 비교한다.
 
 $script:MsgGit = '차단: AI는 git commit / git push 를 실행할 수 없습니다. 변경 내용과 커밋 메시지 초안만 사람에게 알려 주세요. 커밋·푸시는 사람이 diff를 확인한 뒤 직접 합니다.'
-$script:MsgEnv = '차단: .env* 파일은 AI가 쓰거나 고칠 수 없습니다(비밀 값 보호). 필요한 변경 내용을 사람에게 알려 주세요.'
+$script:MsgEnv = '차단: .env* 파일(.env.example 제외)은 AI가 쓰거나 고칠 수 없습니다(비밀 값 보호). 필요한 변경 내용을 사람에게 알려 주세요.'
 $script:MsgMigration = '차단: 이미 git에 있는 Flyway 마이그레이션(db/migration 하위 V*.sql)은 수정할 수 없습니다. 변경이 필요하면 새 버전 번호의 V 파일을 추가하세요.'
 
 # 실제로 실행되는 git [전역옵션...] commit|push 만 잡는다.
@@ -13,7 +13,7 @@ $script:MsgMigration = '차단: 이미 git에 있는 Flyway 마이그레이션(d
 # 따옴표 안 문자열이나 다른 명령의 인자(echo git push, --grep="git push")에 든 표현은 막지 않는다.
 $script:GitPattern = '(?im)(^|[;&|(])[ \t]*(?:\w+=\S*[ \t]+)*git(\.exe)?\s+(?:(?:-C\s+(?:"[^"]*"|''[^'']*''|\S+)|-c\s+\S+|--[\w-]+(?:=\S+)?|-[pP])\s+)*(commit|push)(?![\w-])'
 # 명령 문장 안의 .env* 파일 이름 / db/migration 하위 V*.sql 경로
-$script:EnvTokenPattern = '(?i)(^|[\s/"''=:<>|(])\.env(\.[\w.-]*)?(?=$|[\s"'';|&)<>])'
+$script:EnvTokenPattern = '(?i)(^|[\s/"''=:<>|(])\.env(?!\.example(?![\w.-]))(\.[\w.-]*)?(?=$|[\s"'';|&)<>])'
 $script:MigrationTokenPattern = '(?i)db/migration/[^\s"'';|&)<>]*?V[^/\s"'';|&)<>]*\.sql'
 # 파일을 쓰거나 바꾸거나 지우는 명령 표지 (읽기 전용 cat/type/ls 는 해당 없음)
 $script:WritePattern = '(?i)(>|\btee\b|\bset-content\b|\badd-content\b|\bclear-content\b|\bout-file\b|\bsed\b[^|;&]*\s-\w*i|\bperl\b[^|;&]*\s-\w*i|\bcp\b|\bmv\b|\bcopy(-item)?\b|\bmove(-item)?\b|\brm\b|\bdel\b|\berase\b|\bremove-item\b|\bren\b|\brename-item\b|\bnew-item\b|\btruncate\b|\bdd\b)'
@@ -61,7 +61,8 @@ function Get-PathVerdict([string]$path, [string]$cwd) {
     $p = $p -replace '^file:///?', ''
     if ($p -notmatch '^([A-Za-z]:)?/' -and $cwd) { $p = (ConvertTo-Slash $cwd).TrimEnd('/') + '/' + $p }
     $leaf = $p.Substring($p.LastIndexOf('/') + 1)
-    if ($leaf -match '^\.env($|\.)') { return $script:MsgEnv }
+    # .env.example 은 비밀 값이 없는 예시 파일이라 AI가 고칠 수 있다.
+    if ($leaf -match '^\.env($|\.)' -and $leaf -ne '.env.example') { return $script:MsgEnv }
     if ($p -match '(?i)/db/migration/' -and $leaf -match '(?i)^V.*\.sql$' -and (Test-GitTracked $p)) { return $script:MsgMigration }
     return $null
 }
