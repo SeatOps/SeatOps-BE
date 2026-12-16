@@ -36,17 +36,19 @@
 
 | 등급 | 대상 | 수단 |
 |---|---|---|
-| 차단 | AI의 git commit, git push | 이 규칙 + Claude 훅 + Antigravity 훅 |
-| 차단 | .env* 파일 수정 (비밀값 없는 .env.example 은 허용) | Claude 훅 + Antigravity 훅 |
-| 차단 | 이미 git에 있는 **/db/migration/**/V*.sql 수정 (새 V 파일 추가는 허용) | Claude 훅 + Antigravity 훅 + CI |
+| 차단 | AI의 git commit, git push | 이 규칙 + 훅(Claude·Antigravity·Codex) |
+| 차단 | .env* 파일 수정 (비밀값 없는 .env.example 은 허용) | 훅(Claude·Antigravity·Codex) |
+| 차단 | 이미 git에 있는 **/db/migration/**/V*.sql 수정 (새 V 파일 추가는 허용) | 훅(Claude·Antigravity·Codex) + CI |
 | 승인 후 진행 | build.gradle 의존성, Security·JWT·필터, API 계약(URL·요청/응답 필드), 새 Flyway 마이그레이션 | 이 규칙 |
 
 - AI는 커밋·푸시를 직접 하지 않는다. 변경을 알려 주면 사람이 diff를 보고 커밋한다.
-- 훅이 없는 도구(Codex)도 위 표를 똑같이 지킨다. 마지막 방어선은 CI다.
+- 훅이 없거나 꺼진 도구도 위 표를 똑같이 지킨다. 마지막 방어선은 CI다.
 - git pre-commit 훅은 사람과 AI를 구분하지 못해 쓰지 않는다.
 - 훅이 막으면 우회하지 말고 이유를 사람에게 알린다.
-- 훅은 .claude/settings.json, .agents/hooks.json 에 있고 Windows PowerShell(추가 설치 없음)로 돈다. 다른 OS나 훅이 없는 도구는 위 규칙과 CI가 방어선이다.
-- 훅 수정 후 확인: powershell.exe -NoProfile -ExecutionPolicy Bypass -File .claude/hooks/test-guard.ps1 (Antigravity는 .agents/hooks/test-guard.ps1)
+- 훅 설정은 .claude/settings.json, .agents/hooks.json, .codex/hooks.json 에 있고, 판정은 셋이 함께 쓰는 .agents/hooks/guard.mjs (Node 18 이상, Windows·macOS 공용)가 한다.
+- 훅이 입력을 못 읽으면 막는다. Claude는 훅 실행 실패(node 없음 등)도 막는다.
+- Codex는 훅을 처음 받거나 바뀐 뒤 /hooks 에서 검토·신뢰해야 동작한다.
+- 훅 수정 후 확인: node --test .agents/hooks/guard.test.mjs (CI에서도 돈다)
 
 ## 계획 승인
 

@@ -62,3 +62,18 @@ jobs:
 
       - name: 기존 V*.sql 수정·삭제 검사
         run: .github/scripts/check-migrations.sh "origin/${{ github.base_ref }}"
+
+  hook-tests:
+    name: AI 차단 훅 테스트
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: 훅 허용·거부 테스트
+        run: node --test .agents/hooks/guard.test.mjs

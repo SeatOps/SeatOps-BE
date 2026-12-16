@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File hooks/guard.ps1",
+            "command": "node hooks/guard.mjs antigravity",
             "timeout": 15
           }
         ]
@@ -16,7 +16,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File hooks/guard.ps1",
+            "command": "node hooks/guard.mjs antigravity",
             "timeout": 15
           }
         ]

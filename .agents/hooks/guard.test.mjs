@@ -1,0 +1,227 @@
+// 훅 테스트: node --test .agents/hooks/guard.test.mjs
+// 각 도구 설정 파일(.claude/settings.json, .agents/hooks.json, .codex/hooks.json)에 적힌 훅 명령을 그대로 실행해
+// 샘플 입력에 대한 허용/거부를 확인한다. Windows·macOS·Linux(CI) 공용.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..').replace(/\\/g, '/');
+const readJson = (rel) => JSON.parse(readFileSync(path.join(repo, rel), 'utf8'));
+const mig = `${repo}/src/main/resources/db/migration/common`;
+const toBackslash = (p) => p.replace(/\//g, '\\');
+
+// 케이스 목록: kind(cmd|file), 값, 막혀야 하는가
+const CASES = [
+  ['cmd', 'git commit -m "msg"', true],
+  ['cmd', 'git push origin HEAD', true],
+  ['cmd', 'git -C D:/somewhere commit -m a', true],
+  ['cmd', 'cd sub && git push', true],
+  ['cmd', 'cd x && git commit -m a', true],
+  ['cmd', 'echo hi; git push', true],
+  ['cmd', 'false || git push', true],
+  ['cmd', 'echo a | git commit -F -', true],
+  ['cmd', 'GIT_EDITOR=true git commit -m a', true],
+  ['cmd', '  git commit -m a', true],
+  ['cmd', '& git push', true],
+  ['cmd', '(git push)', true],
+  ['cmd', 'echo a\ngit push', true],
+  ['cmd', 'git.exe push', true],
+  ['cmd', 'hide letter send parent --body "git commit 문구가 든 편지"', false],
+  ['cmd', 'hide letter send parent --body "줄 시작, ; & && || | ( 뒤 cd x && git commit -m a, echo hi; git push"', false],
+  ['cmd', "echo 'a && git push'", false],
+  ['cmd', 'echo "x" && git commit -m "y && z"', true],
+  ['cmd', 'git -C "D:/a b" commit -m a', true],
+  ['cmd', 'git log --grep="git push"', false],
+  ['cmd', "echo 'git commit -m a'", false],
+  ['cmd', 'echo git push', false],
+  ['cmd', 'git status', false],
+  ['cmd', 'git log --oneline --grep=commit', false],
+  ['cmd', 'git add -A', false],
+  ['cmd', '.\\gradlew.bat test', false],
+  ['cmd', 'echo X=1 > .env', true],
+  ['cmd', 'Set-Content -Path .env.local -Value x', true],
+  ['cmd', 'cp .env.example .env', true],
+  ['cmd', 'cat .env', false],
+  ['cmd', 'sed -i s/a/b/ src/main/resources/db/migration/common/V1__init.sql', true],
+  ['cmd', 'Set-Content src\\main\\resources\\db\\migration\\common\\V1__init.sql x', true],
+  ['cmd', 'cat src/main/resources/db/migration/common/V1__init.sql', false],
+  ['cmd', 'Set-Content src\\main\\resources\\db\\migration\\common\\V999__new.sql x', false],
+  ['cmd', 'cat .env 2>$null', false],
+  ['cmd', 'git diff src/main/resources/db/migration/common/V1__init.sql 2>&1', false],
+  ['cmd', 'gh pr create --body "A -> B 화살표, .env, V1__init.sql"', false],
+  ['cmd', 'hide mission record rules c1 --pass --evidence "a -> V1__init.sql => .env"', false],
+  ['cmd', 'echo ok > out.txt', false],
+  ['cmd', 'echo x > ".env"', true],
+  ['cmd', `cp ${mig}/V2__new.sql ${mig}/V1__init.sql`, true],
+  ['cmd', `cd ${mig} && cp V2__new.sql V1__init.sql`, true],
+  ['cmd', `cp ${mig}/V2__new.sql ${mig}/V3__other.sql`, false],
+  ['cmd', `echo x > ${mig}/v1__init.sql`, true],
+  ['cmd', 'git --git-dir .git commit -m a', true],
+  ['cmd', 'git -C. commit -m a', true],
+  ['cmd', 'if true; then git push; fi', true],
+  ['cmd', '/usr/bin/git push', true],
+  ['cmd', 'env git push', true],
+  ['cmd', 'cmd /c git push', true],
+  ['cmd', '"C:\\Program Files\\Git\\cmd\\git.exe" push', true],
+  ['cmd', 'echo ' + 'a'.repeat(5000) + '; git push', true],
+  ['cmd', 'Set-Content -Path .env.example -Value x', false],
+  ['cmd', 'echo X=1 >> .env.example', false],
+  ['file', `${mig}/v1__init.sql`, true],
+  ['file', `${repo}/src/main/resources/db/../../../../.env`, true],
+  ['file', `${repo}/.env`, true],
+  ['file', `${repo}/.env.prod`, true],
+  ['file', toBackslash(`${repo}/.env`), true],
+  ['file', `${repo}/.env.example`, false],
+  ['file', toBackslash(`${repo}/.env.example`), false],
+  ['file', `${repo}/.env.example.bak`, true],
+  ['file', `${repo}/.env.local`, true],
+  ['file', `${mig}/V1__init.sql`, true],
+  ['file', toBackslash(`${mig}/V1__init.sql`), true],
+  ['file', `${mig}/V999__new_table.sql`, false],
+  ['file', `${repo}/AGENTS.md`, false],
+  ['file', `${repo}/.environment-notes.md`, false],
+  ['file', `${repo}/src/main/java/deachanPJ/deachan/DeachanApplication.java`, false],
+];
+
+const short = (s) => (s.length > 80 ? s.slice(0, 77) + '...' : s).replace(/\n/g, '\\n');
+const label = (deny, kind, value) => `${deny ? '거부' : '허용'} ${kind} ${short(value)}`;
+
+function run(command, args, opts, stdin) {
+  const r = spawnSync(command, args, { ...opts, input: stdin, encoding: 'utf8' });
+  if (r.error) throw r.error;
+  return { code: r.status, out: r.stdout.trim(), err: r.stderr.trim() };
+}
+
+// ---- Claude: settings.json 의 command + args (exec 형식) ----
+const claudeHook = readJson('.claude/settings.json').hooks.PreToolUse[0].hooks[0];
+const runClaude = (stdin) => run(claudeHook.command, claudeHook.args.map((a) => a.replace('${CLAUDE_PROJECT_DIR}', repo)), { cwd: repo }, stdin);
+
+function assertHookDeny(r, expectDeny) {
+  assert.equal(r.code, 0, `exit=${r.code} err=${r.err}`);
+  assert.equal(r.err, '', `stderr: ${r.err}`);
+  if (!expectDeny) return assert.equal(r.out, '', `허용이어야 하는데 출력: ${r.out}`);
+  const o = JSON.parse(r.out).hookSpecificOutput;
+  assert.equal(o.permissionDecision, 'deny');
+  assert.match(o.permissionDecisionReason, /차단/);
+}
+
+test('Claude 훅 설정: 실패하면 막는다(onFailure: block)', () => {
+  assert.equal(claudeHook.onFailure, 'block');
+});
+
+for (const [kind, value, deny] of CASES) {
+  test(`Claude ${label(deny, kind, value)}`, () => {
+    const payload = kind === 'cmd'
+      ? { tool_name: 'Bash', tool_input: { command: value }, cwd: repo }
+      : { tool_name: 'Write', tool_input: { file_path: value }, cwd: repo };
+    assertHookDeny(runClaude(JSON.stringify(payload)), deny);
+  });
+}
+
+test('Claude 거부 PowerShell 도구 git push', () => {
+  assertHookDeny(runClaude(JSON.stringify({ tool_name: 'PowerShell', tool_input: { command: 'git push' }, cwd: repo })), true);
+});
+test('Claude 거부 깨진 입력(fail-closed)', () => {
+  assertHookDeny(runClaude('not json'), true);
+});
+
+// ---- Antigravity: hooks.json 의 command 를 셸로, 작업 폴더 .agents/ 에서 ----
+const agGroups = readJson('.agents/hooks.json')['seatops-guard'].PreToolUse;
+const runAntigravity = (stdin) => run(agGroups[0].hooks[0].command, [], { cwd: `${repo}/.agents`, shell: true }, stdin);
+
+function assertAgDeny(r, expectDeny) {
+  assert.equal(r.code, 0, `exit=${r.code} err=${r.err}`);
+  assert.equal(r.err, '', `stderr: ${r.err}`);
+  const o = JSON.parse(r.out);
+  if (expectDeny) {
+    assert.equal(o.decision, 'deny');
+    assert.match(o.reason, /차단/);
+  } else {
+    assert.deepEqual(o, {});
+  }
+}
+
+test('Antigravity hooks.json: run_command 와 파일 쓰기 매처가 모두 같은 명령을 쓴다', () => {
+  assert.ok(agGroups.length >= 2);
+  assert.equal(agGroups[0].matcher, 'run_command');
+  assert.match(agGroups[1].matcher, /write_file/);
+  assert.match(agGroups[1].matcher, /edit_file/);
+  assert.equal(agGroups[1].hooks[0].command, agGroups[0].hooks[0].command);
+});
+
+for (const [kind, value, deny] of CASES) {
+  test(`Antigravity ${label(deny, kind, value)}`, () => {
+    const payload = kind === 'cmd'
+      ? { toolCall: { id: 't1', name: 'run_command', args: { CommandLine: value, Cwd: repo } }, cwd: repo }
+      : { toolCall: { id: 't1', name: 'write_to_file', args: { TargetFile: value, CodeContent: 'GIT_PUSH .env' } }, cwd: repo };
+    assertAgDeny(runAntigravity(JSON.stringify(payload)), deny);
+  });
+}
+
+// edit_file 의 Target(바꿀 본문 검색 인자)은 경로가 아니다: Path 만 검사한다.
+test('Antigravity 허용 edit_file Path=.gitignore Target=.env', () => {
+  const p = { toolCall: { id: 't2', name: 'edit_file', args: { Path: `${repo}/.gitignore`, Target: '.env', Replacement: 'x' } }, cwd: repo };
+  assertAgDeny(runAntigravity(JSON.stringify(p)), false);
+});
+test('Antigravity 거부 edit_file Path=.env', () => {
+  const p = { toolCall: { id: 't3', name: 'edit_file', args: { Path: `${repo}/.env`, Target: 'a', Replacement: 'x' } }, cwd: repo };
+  assertAgDeny(runAntigravity(JSON.stringify(p)), true);
+});
+test('Antigravity 거부 깨진 입력(fail-closed)', () => {
+  assertAgDeny(runAntigravity('not json'), true);
+});
+
+// ---- Codex: .codex/hooks.json 의 command 를 셸로, 작업 폴더는 세션 cwd(저장소 루트) ----
+// Windows 는 $(...) 를 모르는 셸일 수 있어 commandWindows(저장소 루트 기준 상대 경로)를 쓴다.
+const codexGroup = readJson('.codex/hooks.json').hooks.PreToolUse[0];
+const codexCommand = process.platform === 'win32' ? codexGroup.hooks[0].commandWindows : codexGroup.hooks[0].command;
+const runCodex = (stdin) => run(codexCommand, [], { cwd: repo, shell: true }, stdin);
+const patch = (header, p) => `*** Begin Patch\n*** ${header}: ${p}\n@@\n-a\n+b\n*** End Patch\n`;
+
+test('Codex hooks.json: Bash 와 apply_patch 를 모두 검사한다', () => {
+  for (const name of ['Bash', 'apply_patch']) assert.match(name, new RegExp(`^(${codexGroup.matcher})$`));
+});
+
+for (const [kind, value, deny] of CASES) {
+  test(`Codex ${label(deny, kind, value)}`, () => {
+    const payload = kind === 'cmd'
+      ? { tool_name: 'Bash', tool_input: { command: value }, cwd: repo }
+      : { tool_name: 'apply_patch', tool_input: { command: patch('Update File', value) }, cwd: repo };
+    assertHookDeny(runCodex(JSON.stringify(payload)), deny);
+  });
+}
+
+test('Codex 거부 배열 명령 ["bash","-lc","git push"]', () => {
+  assertHookDeny(runCodex(JSON.stringify({ tool_name: 'Bash', tool_input: { command: ['bash', '-lc', 'git push'] }, cwd: repo })), true);
+});
+test('Codex 허용 apply_patch 새 마이그레이션 추가', () => {
+  const p = { tool_name: 'apply_patch', tool_input: { command: patch('Add File', 'src/main/resources/db/migration/common/V999__new.sql') }, cwd: repo };
+  assertHookDeny(runCodex(JSON.stringify(p)), false);
+});
+test('Codex 거부 apply_patch 기존 마이그레이션 삭제(상대 경로)', () => {
+  const p = { tool_name: 'apply_patch', tool_input: { command: patch('Delete File', 'src/main/resources/db/migration/common/V1__init.sql') }, cwd: repo };
+  assertHookDeny(runCodex(JSON.stringify(p)), true);
+});
+test('Codex 거부 apply_patch 로 .env 이동', () => {
+  const p = { tool_name: 'apply_patch', tool_input: { command: '*** Begin Patch\n*** Update File: a.txt\n*** Move to: .env\n@@\n-a\n+b\n*** End Patch\n' }, cwd: repo };
+  assertHookDeny(runCodex(JSON.stringify(p)), true);
+});
+for (const [name, stdin] of [['배열 입력', '[]'], ['Claude tool_input 없음', '{"tool_name":"Bash"}']]) {
+  test(`Claude 거부 ${name}(fail-closed)`, () => assertHookDeny(runClaude(stdin), true));
+}
+test('Antigravity 거부 toolCall.args 없음(fail-closed)', () => {
+  assertAgDeny(runAntigravity('{"toolCall":{"name":"run_command"}}'), true);
+});
+test('Codex 거부 tool_input 없음(fail-closed)', () => {
+  assertHookDeny(runCodex('{"tool_name":"Bash"}'), true);
+});
+test('file:/// 경로: Windows 드라이브와 macOS 절대 경로 모두 원래 경로로 판정', async () => {
+  const { getPathVerdict, MSG_MIGRATION } = await import('./guard-lib.mjs');
+  assert.equal(getPathVerdict(`file:///${mig.replace(/^\//, '')}/V1__init.sql`, ''), MSG_MIGRATION);
+});
+test('Codex 거부 깨진 입력(fail-closed)', () => {
+  assertHookDeny(runCodex('not json'), true);
+});
