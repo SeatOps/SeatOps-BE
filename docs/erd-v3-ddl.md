@@ -47,12 +47,18 @@
 
 | 키 | 값 | TTL |
 |---|---|---|
-| `refresh:{userId}:{tokenId}` | 리프레시 토큰 해시 | 토큰 만료 시간 |
-| `verify:{purpose}:{email}` | 인증번호 6자리 (purpose: SIGNUP / FIND_LOGIN_ID / PASSWORD_RESET) | 5분 |
+| `refresh:{userId}:{tokenId}` | 리프레시 토큰 해시 | 14일 (리프레시 토큰 수명) |
+| `verify:{purpose}:{email}` | 인증번호 6자리 (purpose: SIGNUP / FIND_LOGIN_ID / PASSWORD_RESET / CHANGE_EMAIL) | 5분. 재발송은 3분 간격(남은 TTL로 판단) |
+| `verify-fail:{purpose}:{email}` | 인증번호 틀린 횟수 (확인 API와 최종 요청이 함께 셈, 5회면 번호 삭제) | 5분 |
+| `verify-daily:{email}` | 오늘 보낸 인증번호 개수 (이메일당 하루 5회) | 다음 날 00:00 |
 | `login-fail:{loginId}` | 연속 실패 횟수 | 30분 |
 | `login-lock:{loginId}` | 잠금 표시 (5회 실패 시) | 30분 |
 | `seat-guard:{sessionId}:{seatId}` | 진행 중 요청 표시 | 3~5초 |
 | `layout:{templateVersionId}` | 배치 캐시 | 버전은 불변이라 길게 |
+| `join-code-fail:ip:{ip}` · `join-code-fail:user:{userId}` | 수업 코드 틀린 횟수 (가입 전 IP, 가입 후 사용자) | 10분 (5회 틀리면 차단) |
+| `academy-theme:{academyId}` | 학원 화면 정보 캐시 (이름·로고·배너) | 없음 (로고·배너·학원 이름 변경 시 삭제) |
+
+키별 흐름과 쓰는 API는 옵시디언 `02 설계/Redis 키 명세`에 있다. (2026-12-16 API 명세 승인과 함께 추가)
 
 ## 4. 아이디(login_id) 중복 규칙
 
@@ -66,7 +72,6 @@
 
 - 법정대리인 동의: `student.birth_date`, `user_consent`에 `agreed_by`·`guardian_name`·`guardian_phone`·`verified_at` 추가 예정
 - 학원 테마 색(`academy.theme_color`)
-- 관리자 수업 목록(F42)용 `(academy_id, starts_at)` 인덱스: F42를 하지 않기로 해서 넣지 않음
 
 ## 6. DDL
 
@@ -439,6 +444,8 @@ CREATE TABLE course_session (
     KEY idx_session_classroom_starts (academy_id, classroom_id, starts_at),
     KEY idx_session_version_open (academy_id, template_version_id, reservation_open_at),
     KEY idx_session_repeat (academy_id, repeat_group_id, starts_at),
+    -- 관리자 수업 목록(ADM-03, 1차): 학원별 회차를 시작 시각순으로 (2026-12-16 강현 확인)
+    KEY idx_session_academy_starts (academy_id, starts_at),
 
     CONSTRAINT fk_session_course_tenant
         FOREIGN KEY (academy_id, course_id) REFERENCES course (academy_id, id),
