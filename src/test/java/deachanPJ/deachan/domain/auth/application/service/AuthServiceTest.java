@@ -178,11 +178,16 @@ class AuthServiceTest {
     }
 
     @Test
-    @DisplayName("승인 대기 계정은 로그인할 수 있다")
-    void pendingCanLogin() {
+    @DisplayName("승인 대기 계정은 비밀번호가 맞을 때만 403 ACCOUNT_PENDING이고, 승인이 취소되면 재발급도 막힌다")
+    void pendingAccount() {
         givenUser(Role.STUDENT, UserStatus.PENDING, null);
+        givenSessionOwner(user(Role.STUDENT, UserStatus.PENDING, null));
 
-        assertThat(service.login(command(LoginEntry.STUDENT, PASSWORD)).role()).isEqualTo(Role.STUDENT);
+        rejected(() -> service.login(command(LoginEntry.STUDENT, PASSWORD)), AuthErrorCode.ACCOUNT_PENDING);
+        rejected(() -> service.login(command(LoginEntry.STUDENT, "wrong")), AuthErrorCode.LOGIN_FAILED);
+        rejected(() -> service.refresh("old"), AuthErrorCode.ACCOUNT_PENDING);
+
+        verifyNoInteractions(refreshSessionPort);
     }
 
     @Test

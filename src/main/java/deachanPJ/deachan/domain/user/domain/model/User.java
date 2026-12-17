@@ -32,6 +32,10 @@ public class User {
         return new User(id, academyId, role, status, suspendedReason, loginId, passwordHash, name, email);
     }
 
+    public boolean isPending() {
+        return status == UserStatus.PENDING;
+    }
+
     public boolean isSuspended() {
         return status == UserStatus.SUSPENDED;
     }

@@ -75,7 +75,7 @@ public class AuthService implements AuthUseCase {
             throw new UnauthorizedException(AuthErrorCode.LOGIN_FAILED);
         }
         try {
-            requireNotSuspended(user);
+            requireUsable(user);
         } catch (ForbiddenException e) {
             metrics.loginFailed();
             throw e;
@@ -96,7 +96,7 @@ public class AuthService implements AuthUseCase {
                 .orElseThrow(this::invalidRefreshToken);
         User user = userRepository.findById(session.userId())
                 .orElseThrow(this::invalidRefreshToken);
-        requireNotSuspended(user);
+        requireUsable(user);
 
         String nextToken = tokenPort.issueRefreshToken(session);
         RotationResult result = refreshSessionPort.rotate(session, refreshToken, nextToken);
@@ -134,7 +134,11 @@ public class AuthService implements AuthUseCase {
         return command.entry().accepts(user.getRole()) ? null : LoginFailure.ENTRY_MISMATCH;
     }
 
-    private void requireNotSuspended(User user) {
+    /** 로그인에서는 비밀번호와 입구가 맞은 뒤에만 부른다. 계정 상태를 본인에게만 알려 주기 위해서다. */
+    private void requireUsable(User user) {
+        if (user.isPending()) {
+            throw new ForbiddenException(AuthErrorCode.ACCOUNT_PENDING);
+        }
         if (user.isSuspended()) {
             Map<String, Object> details = user.getSuspendedReason() == null
                     ? Map.of()
