@@ -1,0 +1,18 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|apply_patch|Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$(git rev-parse --show-toplevel)/.agents/hooks/guard.mjs\" codex",
+            "commandWindows": "node .agents/hooks/guard.mjs codex",
+            "timeout": 15,
+            "statusMessage": "SeatOps 차단 규칙 검사"
+          }
+        ]
+      }
+    ]
+  }
+}
