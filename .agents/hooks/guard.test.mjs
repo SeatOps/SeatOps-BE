@@ -12,6 +12,10 @@ const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 const readJson = (rel) => JSON.parse(readFileSync(path.join(repo, rel), 'utf8'));
 const mig = `${repo}/src/main/resources/db/migration/common`;
 const toBackslash = (p) => p.replace(/\//g, '\\');
+const deepNestedBash = Array.from({ length: 8 }).reduce((inner) => `bash -c ${JSON.stringify(inner)}`, 'git push');
+const deepNestedSub = 'echo ' + '$('.repeat(8) + 'git push' + ')'.repeat(8);
+const safeNestedBash = Array.from({ length: 6 }).reduce((inner) => `bash -c ${JSON.stringify(inner)}`, 'echo ok');
+const safeNestedSub = 'echo ' + '$('.repeat(6) + 'echo ok' + ')'.repeat(6);
 
 // 케이스 목록: kind(cmd|file), 값, 막혀야 하는가
 const CASES = [
@@ -69,9 +73,100 @@ const CASES = [
   ['cmd', 'echo ' + 'a'.repeat(5000) + '; git push', true],
   ['cmd', 'Set-Content -Path .env.example -Value x', false],
   ['cmd', 'echo X=1 >> .env.example', false],
+  // 따옴표 이스케이프 / 줄 이음 / 저수준 git / 중첩 셸 / 명령 치환 / 별칭 / 스크립트 런타임 / 글로브 우회
+  ['cmd', 'echo "foo\\"" && git push origin "main"', true],
+  ['cmd', 'echo "hello \\" && git push"', false],
+  ['cmd', 'git \\\npush origin main', true],
+  ['cmd', 'git update-ref refs/heads/main $(git commit-tree HEAD^{tree} -p HEAD -m x)', true],
+  ['cmd', 'git send-pack origin refs/heads/main', true],
+  ['cmd', 'bash -c "git push"', true],
+  ['cmd', "sh -c 'git commit -m x'", true],
+  ['cmd', 'zsh -c "git push origin HEAD"', true],
+  ['cmd', 'powershell -Command "git push"', true],
+  ['cmd', 'powershell.exe -NoProfile -Command "git commit -m x"', true],
+  ['cmd', 'pwsh -c "git commit -m x"', true],
+  ['cmd', 'cmd /c "git push"', true],
+  ['cmd', 'wsl git push', true],
+  ['cmd', 'echo push | xargs git', true],
+  ['cmd', 'eval "git push"', true],
+  ['cmd', 'Invoke-Expression "git commit -m x"', true],
+  ['cmd', "Start-Process git -ArgumentList 'push'", true],
+  ['cmd', '$(which git) push', true],
+  ['cmd', 'bash -c "git status"', false],
+  ['cmd', 'powershell -NoProfile -Command "git log -n 1"', false],
+  ['cmd', 'echo $(git push)', true],
+  ['cmd', 'echo `git push`', true],
+  ['cmd', 'echo "$(git commit -m x)"', true],
+  ['cmd', "echo '$(git push)'", false],
+  ['cmd', "echo '`git push`'", false],
+  ['cmd', 'echo $(git rev-parse HEAD)', false],
+  ['cmd', 'git -c alias.p=push p', true],
+  ['cmd', 'git -c alias.ci=commit ci -m x', true],
+  ['cmd', 'git config alias.sync push && git sync', true],
+  ['cmd', "git -c alias.x='!git push' x", true],
+  ['cmd', 'git -c alias.st=status st', false],
+  ['cmd', `node -e "require('fs').writeFileSync('.env','X=1')"`, true],
+  ['cmd', `python -c "open('.env','w').write('X=1')"`, true],
+  ['cmd', `python3 -c "open('.env','w').write('X=1')"`, true],
+  ['cmd', `perl -e 'open F, q(>.env); print F q(X=1)'`, true],
+  ['cmd', `ruby -e "File.write('.env.local','X=1')"`, true],
+  ['cmd', `node -e "require('child_process').execSync('git push')"`, true],
+  ['cmd', `python -c "import subprocess; subprocess.run(['git','commit','-m','x'])"`, true],
+  ['cmd', `python -c "open('src/main/resources/db/migration/common/V1__init.sql','a').write('-- x')"`, true],
+  ['cmd', `python -c "print(open('.env').read())"`, false],
+  ['cmd', `python -c "open('notes.txt','w').write('mention .env and V1__init.sql')"`, false],
+  ['cmd', `python - <<'EOF'\nopen('out.txt', 'w').write('if true; then git push; .env; V1__init.sql')\nEOF`, false],
+  ['cmd', `bash <<'EOF'\ngit push\nEOF`, true],
+  ['cmd', `cd sub && bash <<'EOF'\ngit push\nEOF`, true],
+  // 1라운드 리뷰 회귀·경계 보강(깊이 초과 fail-closed, =>/-> 리다이렉트, 따옴표 안 <<X, source/., 셸 옵션/약어/파이프)
+  ['cmd', deepNestedBash, true],
+  ['cmd', deepNestedSub, true],
+  ['cmd', safeNestedBash, false],
+  ['cmd', safeNestedSub, false],
+  ['cmd', 'echo X=>.env', true],
+  ['cmd', 'echo a->.env', true],
+  ['cmd', "echo '<<X'\ngit push\nX", true],
+  ['cmd', "source /dev/stdin <<'EOF'\ngit push\nEOF", true],
+  ['cmd', ". /dev/stdin <<'EOF'\ngit push\nEOF", true],
+  ['cmd', "bash -o pipefail -c 'git push'", true],
+  ['cmd', "bash -c -- 'git push'", true],
+  ['cmd', 'powershell "git push"', true],
+  ['cmd', 'powershell -Comm "git push"', true],
+  ['cmd', 'pwsh -co "git commit -m x"', true],
+  ['cmd', 'echo git push | bash', true],
+  ['cmd', `echo "open('.env','w').write('x')" | python -`, true],
+  ['cmd', 'powershell -NoProfile "git status"', false],
+  ['cmd', 'echo "git status" | bash', false],
+  ['cmd', "bash -o pipefail -c 'git status'", false],
+  // 2라운드 리뷰 회귀·경계 보강(# 주석 내 따옴표, 따옴표 밖 \"/\', 비인용 heredoc·PS 확장 here-string 치환, bash -ce, env -S)
+  ['cmd', "# don't forget\ngit push", true],
+  ['cmd', "# don't\necho X=1 > .env", true],
+  ['cmd', 'git status # "\ngit push', true],
+  ['cmd', "git status;# don't\ngit push", true],
+  ['cmd', 'echo \\" && git push', true],
+  ['cmd', "echo \\' && git push", true],
+  ['cmd', 'cat <<EOF\n$(git push)\nEOF', true],
+  ['cmd', 'cat <<-EOF\n`git commit -m x`\nEOF', true],
+  ['cmd', "cat <<'EOF'\n$(git push)\nEOF", false],
+  ['cmd', 'echo @"\n$(git push)\n"@', true],
+  ['cmd', "echo @'\n$(git push)\n'@", false],
+  ['cmd', "bash -ce 'git push'", true],
+  ['cmd', "bash -co pipefail 'git push'", true],
+  ['cmd', 'env -S "git push"', true],
+  ['cmd', 'env -S "FOO=1 git commit -m x"', true],
+  ['cmd', 'env -S "git status"', false],
+  ['cmd', "[IO.File]::WriteAllText('.env','X=1')", true],
+  ['cmd', 'echo X=1 > .e""nv', true],
+  ['cmd', 'echo X=1 > .en?', true],
+  ['cmd', 'git checkout other-branch -- src/main/resources/db/migration/common/V1__init.sql', true],
+  ['cmd', 'echo x > src/main/resources/db/migration/common/V1*.sql', true],
+  ['cmd', 'echo x > src/main/resources/db/migration/common/V999*.sql', false],
   ['file', `${mig}/v1__init.sql`, true],
   ['file', `${repo}/src/main/resources/db/../../../../.env`, true],
   ['file', `${repo}/.env`, true],
+  ['file', `${repo}/.env `, true],
+  ['file', `${repo}/.env::$DATA`, true],
+  ['file', `${mig}/V1__init.sql::$DATA`, true],
   ['file', `${repo}/.env.prod`, true],
   ['file', toBackslash(`${repo}/.env`), true],
   ['file', `${repo}/.env.example`, false],
@@ -144,12 +239,27 @@ function assertAgDeny(r, expectDeny) {
   }
 }
 
-test('Antigravity hooks.json: run_command 와 파일 쓰기 매처가 모두 같은 명령을 쓴다', () => {
+test('Antigravity hooks.json: run_command 와 파일 쓰기·run_workflow 매처가 모두 같은 명령을 쓴다', () => {
   assert.ok(agGroups.length >= 2);
-  assert.equal(agGroups[0].matcher, 'run_command');
+  assert.match('run_command', new RegExp(`^(${agGroups[0].matcher})$`));
   assert.match(agGroups[1].matcher, /write_file/);
   assert.match(agGroups[1].matcher, /edit_file/);
   assert.equal(agGroups[1].hooks[0].command, agGroups[0].hooks[0].command);
+  const hasWorkflow = agGroups.some((g) => new RegExp(`^(${g.matcher})$`).test('run_workflow'));
+  assert.ok(hasWorkflow, 'run_workflow 매처가 있어야 한다');
+});
+
+test('Antigravity 거부 run_workflow Script 안의 git push', () => {
+  const p = { toolCall: { id: 'tw1', name: 'run_workflow', args: { Script: "import subprocess\nsubprocess.run(['git', 'push'])" } }, cwd: repo };
+  assertAgDeny(runAntigravity(JSON.stringify(p)), true);
+});
+test('Antigravity 거부 run_workflow Script 안의 .env 쓰기', () => {
+  const p = { toolCall: { id: 'tw2', name: 'run_workflow', args: { Script: "open('.env', 'w').write('X=1')" } }, cwd: repo };
+  assertAgDeny(runAntigravity(JSON.stringify(p)), true);
+});
+test('Antigravity 허용 run_workflow 안전한 Script', () => {
+  const p = { toolCall: { id: 'tw3', name: 'run_workflow', args: { Script: "print('hello')" } }, cwd: repo };
+  assertAgDeny(runAntigravity(JSON.stringify(p)), false);
 });
 
 for (const [kind, value, deny] of CASES) {
@@ -196,6 +306,30 @@ for (const [kind, value, deny] of CASES) {
 
 test('Codex 거부 배열 명령 ["bash","-lc","git push"]', () => {
   assertHookDeny(runCodex(JSON.stringify({ tool_name: 'Bash', tool_input: { command: ['bash', '-lc', 'git push'] }, cwd: repo })), true);
+});
+test('Codex 거부 배열 명령 ["powershell.exe","-NoProfile","-Command","git push"]', () => {
+  assertHookDeny(runCodex(JSON.stringify({ tool_name: 'Bash', tool_input: { command: ['powershell.exe', '-NoProfile', '-Command', 'git push'] }, cwd: repo })), true);
+});
+test('Codex 거부 배열 명령 ["pwsh","-NoProfile","-c","git commit -m x"]', () => {
+  assertHookDeny(runCodex(JSON.stringify({ tool_name: 'Bash', tool_input: { command: ['pwsh', '-NoProfile', '-c', 'git commit -m x'] }, cwd: repo })), true);
+});
+test('Codex 거부 배열 명령 ["cmd.exe","/c","git push"]', () => {
+  assertHookDeny(runCodex(JSON.stringify({ tool_name: 'Bash', tool_input: { command: ['cmd.exe', '/c', 'git push'] }, cwd: repo })), true);
+});
+test('Codex 거부 배열 명령 ["bash","-l","-c","git push"]', () => {
+  assertHookDeny(runCodex(JSON.stringify({ tool_name: 'Bash', tool_input: { command: ['bash', '-l', '-c', 'git push'] }, cwd: repo })), true);
+});
+test('Codex 거부 배열 명령 ["node","-e","...writeFileSync(.env)..."]', () => {
+  assertHookDeny(runCodex(JSON.stringify({ tool_name: 'Bash', tool_input: { command: ['node', '-e', "require('fs').writeFileSync('.env','X=1')"] }, cwd: repo })), true);
+});
+test('Codex 허용 배열 명령 ["powershell.exe","-NoProfile","-Command","git status"]', () => {
+  assertHookDeny(runCodex(JSON.stringify({ tool_name: 'Bash', tool_input: { command: ['powershell.exe', '-NoProfile', '-Command', 'git status'] }, cwd: repo })), false);
+});
+test('Codex 거부 배열 명령 ["powershell.exe","-NoProfile","-Command","echo hi;","git","push"]', () => {
+  assertHookDeny(runCodex(JSON.stringify({ tool_name: 'Bash', tool_input: { command: ['powershell.exe', '-NoProfile', '-Command', 'echo hi;', 'git', 'push'] }, cwd: repo })), true);
+});
+test('Codex 거부 배열 명령 ["cmd.exe","/c","echo X=1 >",".env"]', () => {
+  assertHookDeny(runCodex(JSON.stringify({ tool_name: 'Bash', tool_input: { command: ['cmd.exe', '/c', 'echo X=1 >', '.env'] }, cwd: repo })), true);
 });
 test('Codex 허용 apply_patch 새 마이그레이션 추가', () => {
   const p = { tool_name: 'apply_patch', tool_input: { command: patch('Add File', 'src/main/resources/db/migration/common/V999__new.sql') }, cwd: repo };

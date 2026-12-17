@@ -4,14 +4,14 @@
 // 도구별 입출력
 // - claude:      입력 {tool_name, tool_input:{command|file_path}, cwd}
 //                차단 = hookSpecificOutput.permissionDecision "deny" JSON, 허용 = 출력 없음
-// - antigravity: 입력 {toolCall:{name, args:{CommandLine | 경로 인자...}}, cwd}. 작업 폴더는 .agents/
+// - antigravity: 입력 {toolCall:{name, args:{CommandLine | Script | 경로 인자...}}, cwd}. 작업 폴더는 .agents/
 //                차단 = {"decision":"deny","reason":...}, 허용 = {} (명시적 "allow" 는 사용자 승인 절차까지 건너뛰므로 쓰지 않는다)
 // - codex:       입력 {tool_name: Bash|apply_patch, tool_input:{command}, cwd}. apply_patch 는 패치 본문에서 경로를 뽑는다.
 //                차단 = claude 와 같은 형식, 허용 = 출력 없음
 //
 // 입력을 못 읽거나, 도구 입력 칸(tool_input / toolCall.args)이 없거나, 판정 중 오류가 나면 막는다(fail-closed). 항상 exit 0 으로 끝낸다.
 import { readFileSync } from 'node:fs';
-import { getCommandVerdict, getPathVerdict, getPatchPaths, MSG_BAD_INPUT } from './guard-lib.mjs';
+import { getCommandArgsVerdict, getCommandVerdict, getPathVerdict, getPatchPaths, getScriptVerdict, MSG_BAD_INPUT } from './guard-lib.mjs';
 
 const tool = process.argv[2];
 
@@ -35,28 +35,21 @@ function antigravityVerdict(input) {
   const args = input?.toolCall?.args;
   if (!args || typeof args !== 'object') throw new Error('toolCall.args 없음');
   const cwd = str(input.cwd) ?? '';
+  const toolName = str(input?.toolCall?.name) ?? '';
   for (const [name, value] of Object.entries(args)) {
     if (typeof value !== 'string') continue;
     let verdict = null;
     if (/command|cmd/i.test(name)) {
       verdict = getCommandVerdict(value, cwd);
-    } else if (/(path|file|uri)$/i.test(name) && !/[\r\n]/.test(value)) {
+    } else if (toolName === 'run_workflow' && /^script$/i.test(name)) {
+      verdict = getScriptVerdict(value, cwd);
+    } else if (/(path|file|uri)$/i.test(name) && !/[\r\n]/.test(value) && !(toolName === 'run_workflow' && /^scriptpath$/i.test(name))) {
       // 이름이 path/file/uri 로 끝나는 인자만 경로다. edit_file 의 Target(바꿀 본문)은 경로가 아니다.
       verdict = getPathVerdict(value, cwd);
     }
     if (verdict) return verdict;
   }
   return null;
-}
-
-// Codex 셸 명령은 문자열 또는 ["bash","-lc","..."] 같은 배열로 올 수 있다.
-function codexCommandText(command) {
-  if (Array.isArray(command)) {
-    const parts = command.map(String);
-    if (parts.length >= 3 && /^-\w*c$/.test(parts[1])) return parts.slice(2).join(' ');
-    return parts.join(' ');
-  }
-  return str(command);
 }
 
 function codexVerdict(input) {
@@ -74,7 +67,9 @@ function codexVerdict(input) {
     }
     return str(ti.file_path) !== null ? getPathVerdict(ti.file_path, cwd) : null;
   }
-  const text = codexCommandText(ti.command);
+  // Codex 셸 명령은 문자열 또는 ["powershell.exe","-NoProfile","-Command","..."] 같은 배열로 올 수 있다.
+  if (Array.isArray(ti.command)) return getCommandArgsVerdict(ti.command, cwd);
+  const text = str(ti.command);
   return text !== null ? getCommandVerdict(text, cwd) : null;
 }
 
