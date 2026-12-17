@@ -6,15 +6,13 @@
         "hooks": [
           {
             "type": "command",
-            "command": "powershell.exe",
+            "command": "node",
             "args": [
-              "-NoProfile",
-              "-ExecutionPolicy",
-              "Bypass",
-              "-File",
-              "${CLAUDE_PROJECT_DIR}/.claude/hooks/guard.ps1"
+              "${CLAUDE_PROJECT_DIR}/.agents/hooks/guard.mjs",
+              "claude"
             ],
-            "timeout": 15
+            "timeout": 15,
+            "onFailure": "block"
           }
         ]
       }
