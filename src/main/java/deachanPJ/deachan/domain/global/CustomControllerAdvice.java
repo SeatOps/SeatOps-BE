@@ -2,7 +2,6 @@ package deachanPJ.deachan.domain.global;
 
 
 import deachanPJ.deachan.domain.global.dto.ErrorResponse;
-import deachanPJ.deachan.domain.global.exception.ReservationTimeException;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -55,19 +54,6 @@ public class CustomControllerAdvice {
         return ResponseEntity
                 .status(HttpStatus.BAD_REQUEST)
                 .body(new ErrorResponse(message, field));
-    }
-
-    /**
-     * [400 Bad Request] 예약 시간 예외
-     */
-    @ExceptionHandler(ReservationTimeException.class)
-    public ResponseEntity<ErrorResponse> handleReservationTimeException(ReservationTimeException ex) {
-        log.warn("[Exception] 예약 시간 오류 - Message: {}, Code: {}", ex.getMessage(), ex.getErrorCode());
-
-        // 메시지와 에러 코드를 담아서 반환
-        return ResponseEntity
-                .status(HttpStatus.BAD_REQUEST)
-                .body(ErrorResponse.withCode(ex.getMessage(), ex.getErrorCode()));
     }
 
     /**
