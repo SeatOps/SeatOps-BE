@@ -10,7 +10,9 @@ import org.aspectj.lang.annotation.Aspect;
 import org.aspectj.lang.reflect.MethodSignature;
 import org.springframework.context.expression.MethodBasedEvaluationContext;
 import org.springframework.core.DefaultParameterNameDiscoverer;
+import org.springframework.core.Ordered;
 import org.springframework.core.ParameterNameDiscoverer;
+import org.springframework.core.annotation.Order;
 import org.springframework.expression.ExpressionParser;
 import org.springframework.expression.spel.standard.SpelExpressionParser;
 import org.springframework.http.ResponseEntity;
@@ -27,9 +29,11 @@ import java.time.LocalDateTime;
  * 학원 전환 상태의 쓰기를 audit_log에 남긴다.
  * 컨트롤러 바깥에서 트랜잭션을 먼저 열어 서비스의 @Transactional이 합류하게 하므로,
  * 업무 변경과 기록이 함께 커밋되거나 함께 취소된다.
+ * 순서는 가장 안쪽이다. @PreAuthorize가 거부한 요청은 여기까지 오지 않는다.
  */
 @Aspect
 @Component
+@Order(Ordered.LOWEST_PRECEDENCE)
 public class AuditAspect {
 
     private final SpringDataAuditLogRepository auditLogRepository;

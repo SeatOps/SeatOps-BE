@@ -8,6 +8,7 @@ import deachanPJ.deachan.sample.classroom.domain.exception.SampleClassroomErrorC
 import deachanPJ.deachan.sample.classroom.domain.model.SampleClassroom;
 import deachanPJ.deachan.sample.classroom.presentation.api.SampleClassroomController;
 import deachanPJ.deachan.sample.classroom.presentation.api.SampleOpenController;
+import deachanPJ.deachan.sample.classroom.presentation.api.SampleSuperAdminController;
 import deachanPJ.deachan.support.WebMvcTestSupport;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -45,7 +46,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** 모든 도메인이 공유하는 API 계약: 인증·인가·실패 응답·쓰기 상태 재확인. */
-@WebMvcTest({SampleClassroomController.class, SampleOpenController.class})
+@WebMvcTest({SampleClassroomController.class, SampleSuperAdminController.class, SampleOpenController.class})
 @ExtendWith(OutputCaptureExtension.class)
 class TenantApiContractTest extends WebMvcTestSupport {
 
@@ -103,7 +104,7 @@ class TenantApiContractTest extends WebMvcTestSupport {
                 .andExpect(jsonPath("$.code").value("FORBIDDEN"))
                 .andExpect(jsonPath("$.traceId", matchesPattern("[0-9a-f]{16}")));
 
-        assertThat(output).contains("event=security_access_denied uri=/api/sample-classrooms/1 role=STUDENT")
+        assertThat(output).contains("event=security_access_denied role=STUDENT")
                 .contains("user=72 academy=7");
     }
 
@@ -116,6 +117,19 @@ class TenantApiContractTest extends WebMvcTestSupport {
         request(get(URL + "/1"), tokens.switchedSuperAdmin(1, 7)).andExpect(status().isOk());
 
         verify(classroomUseCase).get(7L, 1L);
+    }
+
+    @Test
+    @DisplayName("슈퍼어드민 전용 API는 전환하지 않은 슈퍼어드민만 쓸 수 있다")
+    void superAdminOnlyApi() throws Exception {
+        request(get("/api/sample-academies"), tokens.superAdmin(1)).andExpect(status().isOk());
+
+        for (String token : List.of(
+                tokens.switchedSuperAdmin(1, 7), tokens.academyAdmin(71, 7), tokens.student(72, 7))) {
+            request(get("/api/sample-academies"), token)
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+        }
     }
 
     @Test

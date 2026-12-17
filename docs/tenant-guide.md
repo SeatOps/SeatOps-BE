@@ -40,7 +40,7 @@ public ResponseEntity<ClassroomResponse> create(
 | 슈퍼어드민 전용 | `@PreAuthorize("hasRole('SUPER_ADMIN')")` |
 | 로그인 없이 | `@PermitAllEndpoint` + `SecurityConfig` 공개 목록에 주소 추가 |
 
-슈퍼어드민은 학원을 전환하면 `ACADEMY_ADMIN` 역할도 함께 가진다. 관리자 API에 `SUPER_ADMIN`을 따로 적지 않는다.
+슈퍼어드민은 학원을 전환한 동안 `ACADEMY_ADMIN` 역할**만** 가진다. 그래서 관리자 API에 `SUPER_ADMIN`을 따로 적지 않고, 슈퍼어드민 전용 API는 전환하지 않은 토큰으로 부른다. `user.role()`과 감사 기록의 사용자는 전환 중에도 슈퍼어드민 그대로다.
 전환하지 않은 슈퍼어드민은 관리자 API에서 403이므로, 관리자·학생 API에서 `user.academyId()`는 null이 아니다.
 
 ## 3. 포트에 academyId, 다른 학원은 404
@@ -105,7 +105,7 @@ throw new ConflictException(ClassroomErrorCode.CLASSROOM_IN_USE,
 }
 ```
 
-- `@Valid` 오류는 자동으로 `400 INVALID_INPUT` + `details.errors[]`(`field`, `reason`)가 된다. `reason`은 애노테이션의 `message`이니 한국어로 적는다.
+- `@Valid` 오류는 자동으로 `400 INVALID_INPUT` + `details.errors[]`(`field`, `reason`)가 된다. `reason`은 애노테이션의 `message`이니 한국어로 적는다. 클래스에 붙인 검증(시작 < 종료 등)은 `field`가 `null`이다.
 - `message`와 `details`는 그대로 응답에 나간다. 내부 정보나 남의 개인정보를 넣지 않는다.
 - DB UNIQUE 위반을 그대로 두면 500이다. 사용자에게 알려야 하는 중복이면 어댑터에서 `DataIntegrityViolationException`을 잡아 `ConflictException`으로 바꾼다.
 
@@ -160,6 +160,7 @@ public void onCreated(ClassroomCreatedEvent event) { ... }
 - 실패해도 이미 커밋된 업무는 되돌아가지 않고 재시도도 없다. **반드시 함께 성공해야 하는 일은 이벤트로 빼지 말고 서비스에서 직접 호출한다.**
 - 리스너에서 DB를 바꾸려면 `@Transactional(propagation = Propagation.REQUIRES_NEW)`를 붙인다.
 - 이벤트에는 엔티티가 아니라 ID 같은 값만 담는다.
+- 잡지 않은 예외는 `event=async_task_failed`로 스택까지 남는다. 메일 발송 예외처럼 메시지에 이메일이 들어 있으면 리스너에서 잡아 `reason`만 남긴다.
 
 ## 9. 현재 시각
 

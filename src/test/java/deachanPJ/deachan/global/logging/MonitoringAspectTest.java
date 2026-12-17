@@ -8,6 +8,7 @@ import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
 
 class MonitoringAspectTest {
 
@@ -45,6 +46,16 @@ class MonitoringAspectTest {
         registry.counter("test.duration", "domain", "test", "action", "run", "outcome", "success", "exception", "none");
 
         assertThat(proxy(registry).run(false)).isEqualTo("ok");
+    }
+
+    @Test
+    @DisplayName("메트릭 저장소가 처음부터 고장 나 있어도 요청은 성공한다")
+    void brokenRegistryIsIgnored() {
+        MeterRegistry broken = mock(MeterRegistry.class, invocation -> {
+            throw new IllegalStateException("고장");
+        });
+
+        assertThat(proxy(broken).run(false)).isEqualTo("ok");
     }
 
     private Target proxy(MeterRegistry registry) {

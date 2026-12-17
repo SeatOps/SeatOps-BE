@@ -37,10 +37,15 @@ class JwtAuthenticationFilterTest {
     }
 
     @Test
-    @DisplayName("학원을 전환한 슈퍼어드민만 ACADEMY_ADMIN 권한을 함께 가진다")
-    void onlySwitchedSuperAdminGetsAcademyAdmin() throws Exception {
-        assertThat(authoritiesOf(tokens.switchedSuperAdmin(1, 7)))
-                .containsExactlyInAnyOrder("ROLE_SUPER_ADMIN", "ROLE_ACADEMY_ADMIN");
+    @DisplayName("학원을 전환한 슈퍼어드민은 ACADEMY_ADMIN 권한만 갖고, LoginUser의 역할은 SUPER_ADMIN 그대로다")
+    void switchedSuperAdminActsAsAcademyAdmin() throws Exception {
+        assertThat(authoritiesOf(tokens.switchedSuperAdmin(1, 7))).containsExactly("ROLE_ACADEMY_ADMIN");
+        assertThat(AuthenticatedUser.find()).contains(new LoginUser(1L, Role.SUPER_ADMIN, 7L));
+    }
+
+    @Test
+    @DisplayName("학원 관리자와 학생은 자기 역할만 가진다")
+    void academyUsers() throws Exception {
         assertThat(authoritiesOf(tokens.academyAdmin(71, 7))).containsExactly("ROLE_ACADEMY_ADMIN");
         assertThat(authoritiesOf(tokens.student(72, 7))).containsExactly("ROLE_STUDENT");
     }

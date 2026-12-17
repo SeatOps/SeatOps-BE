@@ -1,7 +1,5 @@
 package deachanPJ.deachan.global.security;
 
-import java.util.List;
-
 /**
  * 로그인한 사용자. 컨트롤러에서 {@code @CurrentUser LoginUser user}로 받아 서비스에는 필요한 값만 넘긴다.
  *
@@ -15,13 +13,13 @@ public record LoginUser(Long userId, Role role, Long academyId) {
     }
 
     /**
-     * hasRole(...)로 검사할 역할들. 학원 전환 상태면 학원 관리자 역할도 함께 가진다.
-     * academyId 없는 슈퍼어드민에게는 절대 주지 않는다. 주면 학원을 정하지 않은 채 관리자 API를 쓰게 된다.
+     * hasRole(...)로 검사할 역할. 전환 중인 슈퍼어드민은 학원 관리자로만 다뤄, 전환 중에는 슈퍼어드민 전용 API를 쓸 수 없다.
+     * academyId 없는 슈퍼어드민에게 ACADEMY_ADMIN을 주면 학원을 정하지 않은 채 관리자 API를 쓰게 되므로 절대 주지 않는다.
      */
-    List<Role> effectiveRoles() {
+    Role effectiveRole() {
         if (role == Role.SUPER_ADMIN && academyId != null) {
-            return List.of(Role.SUPER_ADMIN, Role.ACADEMY_ADMIN);
+            return Role.ACADEMY_ADMIN;
         }
-        return List.of(role);
+        return role;
     }
 }

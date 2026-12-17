@@ -45,7 +45,8 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         // 톰캣이 넘긴 /error 응답. 막으면 원래 오류가 401로 바뀐다
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
-                        .requestMatchers("/api/auth/**", "/actuator/health").permitAll()
+                        .requestMatchers("/api/auth/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/join-codes/{joinCode}").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/admin-invitations/accept").permitAll()
                         .anyRequest().authenticated())

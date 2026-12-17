@@ -12,4 +12,8 @@ public record GlobalApiErrorResponse(
         String traceId,
         Map<String, Object> details
 ) {
+
+    public GlobalApiErrorResponse {
+        details = details == null ? Map.of() : details;
+    }
 }

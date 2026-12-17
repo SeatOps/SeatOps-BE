@@ -12,6 +12,7 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.BindException;
+import org.springframework.validation.Errors;
 import org.springframework.validation.FieldError;
 import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.MissingServletRequestParameterException;
@@ -63,7 +64,7 @@ public class GlobalExceptionHandler {
     /** @Valid 본문·쿼리 객체 */
     @ExceptionHandler(BindException.class)
     public ResponseEntity<GlobalApiErrorResponse> handleBind(BindException e, HttpServletRequest request) {
-        return invalidInput(request, toInvalidFields(e.getFieldErrors()));
+        return invalidInput(request, toInvalidFields(e));
     }
 
     /** 컨트롤러 파라미터에 직접 붙인 @Min 등 */
@@ -71,7 +72,7 @@ public class GlobalExceptionHandler {
     public ResponseEntity<GlobalApiErrorResponse> handleMethodValidation(
             HandlerMethodValidationException e, HttpServletRequest request) {
         List<InvalidField> errors = new ArrayList<>();
-        e.getBeanResults().forEach(result -> errors.addAll(toInvalidFields(result.getFieldErrors())));
+        e.getBeanResults().forEach(result -> errors.addAll(toInvalidFields(result)));
         e.getValueResults().forEach(result -> {
             for (MessageSourceResolvable error : result.getResolvableErrors()) {
                 errors.add(new InvalidField(result.getMethodParameter().getParameterName(), error.getDefaultMessage()));
@@ -154,12 +155,16 @@ public class GlobalExceptionHandler {
         log.warn("event=request_rejected status={} reason={}", errorCode.getHttpStatus().value(), errorCode.getCode());
     }
 
-    private List<InvalidField> toInvalidFields(List<FieldError> fieldErrors) {
-        return fieldErrors.stream()
-                // 타입 변환 실패의 기본 문구에는 자바 클래스 이름과 입력값이 들어 있어 쓰지 않는다
-                .map(error -> new InvalidField(
-                        error.getField(), error.isBindingFailure() ? WRONG_FORMAT : error.getDefaultMessage()))
-                .toList();
+    private List<InvalidField> toInvalidFields(Errors errors) {
+        List<InvalidField> fields = new ArrayList<>();
+        for (FieldError error : errors.getFieldErrors()) {
+            // 타입 변환 실패의 기본 문구에는 자바 클래스 이름과 입력값이 들어 있어 쓰지 않는다
+            fields.add(new InvalidField(
+                    error.getField(), error.isBindingFailure() ? WRONG_FORMAT : error.getDefaultMessage()));
+        }
+        // 클래스에 붙인 검증(시작 < 종료 등)은 특정 항목에 속하지 않는다
+        errors.getGlobalErrors().forEach(error -> fields.add(new InvalidField(null, error.getDefaultMessage())));
+        return fields;
     }
 
     /** JSON에서 타입이 틀린 필드 이름을 찾는다. 본문이 없거나 JSON 자체가 깨졌으면 빈 목록이다. */

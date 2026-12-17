@@ -21,8 +21,8 @@ public class RestAccessDeniedHandler implements AccessDeniedHandler {
     @Override
     public void handle(HttpServletRequest request, HttpServletResponse response, AccessDeniedException e)
             throws IOException {
-        log.warn("event=security_access_denied uri={} role={}",
-                request.getRequestURI(), AuthenticatedUser.find().map(LoginUser::role).orElse(null));
+        log.warn("event=security_access_denied role={}",
+                AuthenticatedUser.find().map(LoginUser::role).orElse(null));
         errorResponseFactory.write(request, response, CommonErrorCode.FORBIDDEN);
     }
 }
