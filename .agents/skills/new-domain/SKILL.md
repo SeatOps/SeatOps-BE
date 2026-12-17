@@ -1,6 +1,6 @@
 ---
 name: new-domain
-description: SeatOps 백엔드에 새 비즈니스 도메인의 헥사고날 뼈대(Controller, Request/Response, Command, UseCase, Service, Domain 모델, Repository 포트, RepositoryAdapter, JPA 엔티티, MapStruct 매퍼, 도메인 예외, 서비스 단위 테스트)를 빈 TODO 상태로 만든다. "새 도메인 추가", "헥사고날 구조로 폴더 만들어줘", "new-domain"처럼 새 도메인 모듈을 시작할 때 사용한다. 업무 필드·로직은 지어내지 않는다. 기존 MVC 패키지(domain/classroom, domain/user 등)를 바꾸는 용도가 아니다.
+description: SeatOps 백엔드에 새 비즈니스 도메인의 헥사고날 뼈대(Controller, Request/Response, Command, UseCase, Service, Domain 모델, Repository 포트, RepositoryAdapter, JPA 엔티티, MapStruct 매퍼, 도메인 예외, 서비스 단위 테스트)를 빈 TODO 상태로 만든다. "새 도메인 추가", "헥사고날 구조로 폴더 만들어줘", "new-domain"처럼 새 도메인 모듈을 시작할 때 사용한다. 업무 필드·로직은 지어내지 않는다. 기존 MVC 패키지(domain/global)를 바꾸는 용도가 아니다.
 ---
 
 # new-domain — 새 도메인 헥사고날 뼈대
@@ -13,7 +13,7 @@ Controller → Request/Command → UseCase → Service → Domain → Port/Adapt
 
 ## 전환기 규칙 (먼저 읽기)
 
-기존 MVC 패키지(`domain/classroom`, `domain/user` 등)는 이 스킬로 바꾸지 않는다. 헥사고날 전환은 `refactor/{domain}/…` 브랜치에서 계획 승인 후에만 한다. 이 스킬은 **새 도메인**만 만든다. 새 코드가 기존 MVC 코드를 써야 하면 도메인에 인터페이스(포트)를 두고 어댑터에서 연결한다(스킬 범위 밖 — 사람에게 먼저 묻는다).
+기존 MVC 패키지(`domain/global`)는 이 스킬로 바꾸지 않는다. 헥사고날 전환은 `refactor/{domain}/…` 브랜치에서 계획 승인 후에만 한다. 이 스킬은 **새 도메인**만 만든다. 새 코드가 기존 MVC 코드를 써야 하면 도메인에 인터페이스(포트)를 두고 어댑터에서 연결한다(스킬 범위 밖 — 사람에게 먼저 묻는다).
 
 ## 시작 전 확인
 

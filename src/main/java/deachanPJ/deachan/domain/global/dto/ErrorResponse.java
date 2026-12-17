@@ -27,11 +27,4 @@ public class ErrorResponse {
         this.code = code;
         this.field = field;
     }
-
-    // 팩토리 메서드: 에러 코드가 있는 경우를 위해 (ReservationTimeException용)
-    public static ErrorResponse withCode(String message, String code) {
-        ErrorResponse response = new ErrorResponse(message);
-        response.code = code;
-        return response;
-    }
 }

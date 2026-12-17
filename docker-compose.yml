@@ -21,6 +21,19 @@ services:
       timeout: 5s
       retries: 10
 
+  redis:
+    image: redis:7-alpine
+    container_name: seatops-redis
+    restart: unless-stopped
+    # 비밀번호가 없으므로 이 컴퓨터에서만 접속할 수 있게 연다
+    ports:
+      - "127.0.0.1:${DOCKER_REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
   backend:
     build:
       context: .
@@ -31,12 +44,13 @@ services:
     depends_on:
       mysql:
         condition: service_healthy
+      redis:
+        condition: service_healthy
     environment:
       SPRING_PROFILES_ACTIVE: docker
       DOCKER_DB_USERNAME: ${DOCKER_DB_USERNAME}
       DOCKER_DB_PASSWORD: ${DOCKER_DB_PASSWORD}
-      NAVER_CLIENT_ID: ${NAVER_CLIENT_ID}
-      NAVER_CLIENT_SECRET: ${NAVER_CLIENT_SECRET}
+      SPRING_DATA_REDIS_HOST: redis
       JWT_SECRET_KEY: ${JWT_SECRET_KEY}
     ports:
       - "${DOCKER_BACKEND_PORT}:8080"

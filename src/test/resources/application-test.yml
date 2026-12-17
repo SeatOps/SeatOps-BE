@@ -1,0 +1,7 @@
+# DB·Redis 접속 정보는 IntegrationTestSupport 의 @ServiceConnection 이 넣는다.
+spring:
+  jpa:
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    locations: classpath:db/migration/common
