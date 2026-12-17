@@ -173,4 +173,11 @@ public void onCreated(ClassroomCreatedEvent event) { ... }
 | API 계약 | `WebMvcTestSupport` 상속 + `@WebMvcTest(내Controller.class)` | `TenantApiContractTest` |
 | 통합(핵심 시나리오만) | `IntegrationTestSupport` 상속 + `TenantFixture`로 데이터 준비 | `TenantIsolationIntegrationTest` |
 
+### 로컬에서 돌릴 때
+
+- 테스트 임시 폴더는 `build/tmp`다. 바꾸려면 `~/.gradle/gradle.properties`에 `seatopsTestTmpDir=경로`를 넣거나 환경변수 `SEATOPS_TEST_TMPDIR`를 쓴다. 저장소 경로에 한글이 있어 Mockito가 초기화에 실패할 때 영문 경로로 바꾼다.
+- 프론트 주소(CORS)는 local·docker·dev에서 `http://localhost:5173`, `http://localhost:3000`이 기본값이다. prod는 `CORS_ALLOWED_ORIGINS`가 없으면 앱이 뜨지 않는다.
+
+### 테스트 토큰
+
 토큰은 `TestTokenIssuer`로 만든다. 예: `tokens.academyAdmin(71, 7)`, `tokens.student(72, 7)`, `tokens.switchedSuperAdmin(1, 7)`.

@@ -16,9 +16,12 @@ public record LoginUser(Long userId, Role role, Long academyId) {
 
     /**
      * hasRole(...)로 검사할 역할들. 학원 전환 상태면 학원 관리자 역할도 함께 가진다.
-     * 전환하지 않은 슈퍼어드민은 학원 관리자 API를 쓸 수 없으므로 academyId 없이 학원 데이터에 닿지 않는다.
+     * academyId 없는 슈퍼어드민에게는 절대 주지 않는다. 주면 학원을 정하지 않은 채 관리자 API를 쓰게 된다.
      */
     List<Role> effectiveRoles() {
-        return isSwitched() ? List.of(role, Role.ACADEMY_ADMIN) : List.of(role);
+        if (role == Role.SUPER_ADMIN && academyId != null) {
+            return List.of(Role.SUPER_ADMIN, Role.ACADEMY_ADMIN);
+        }
+        return List.of(role);
     }
 }

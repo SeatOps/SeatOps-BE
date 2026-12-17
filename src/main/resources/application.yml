@@ -23,5 +23,5 @@ app:
   jwt:
     secret-key: ${JWT_SECRET_KEY}
   cors:
-    # 쉼표로 여러 개. dev·prod는 기본값 없이 CORS_ALLOWED_ORIGINS를 반드시 넣는다
-    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:3000,http://127.0.0.1:3000,http://localhost:3001,http://127.0.0.1:3001}
+    # 쉼표로 여러 개. prod만 기본값 없이 CORS_ALLOWED_ORIGINS를 반드시 넣는다
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:3000}

@@ -18,7 +18,3 @@ spring:
     hibernate:
       ddl-auto: validate
     show-sql: true
-
-app:
-  cors:
-    allowed-origins: ${CORS_ALLOWED_ORIGINS}

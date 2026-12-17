@@ -66,6 +66,9 @@ dependencies {
 
 tasks.named('test') {
 	useJUnitPlatform()
-	// 윈도우 사용자 폴더 이름이 한글이면 Mockito가 기본 임시 폴더에서 초기화되지 않아 저장소 안 폴더를 쓴다
-	systemProperty 'java.io.tmpdir', temporaryDir.absolutePath
+	// 윈도우 사용자 폴더 이름이 한글이면 Mockito가 기본 임시 폴더에서 초기화되지 않아 따로 정한다.
+	// 바꾸려면 ~/.gradle/gradle.properties 의 seatopsTestTmpDir 또는 환경변수 SEATOPS_TEST_TMPDIR, 없으면 build/tmp
+	def testTmpDir = file(findProperty('seatopsTestTmpDir') ?: System.getenv('SEATOPS_TEST_TMPDIR') ?: layout.buildDirectory.dir('tmp'))
+	systemProperty 'java.io.tmpdir', testTmpDir.absolutePath
+	doFirst { testTmpDir.mkdirs() }
 }
