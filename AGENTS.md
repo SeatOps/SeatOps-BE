@@ -26,8 +26,8 @@
 
 - 목표 구조는 헥사고날이다. 호출 흐름: Controller → Request/Command → UseCase → Service → Domain → Port/Adapter → Repository/JPA
 - 패키지 이름은 usecase / repository 스타일을 쓴다. port/in, port/out 은 쓰지 않는다.
-- 새 도메인은 헥사고날로 만든다. 레거시 MVC 도메인 코드(classroom·user·jwt 등)는 ERD v3 전환 때 모두 지웠고, 남은 기존 MVC 코드(domain/global)는 작업에 필요한 부분만 고치고 구조는 유지한다.
-- 새 코드가 기존 MVC 코드를 쓸 때는 인터페이스를 거친다.
+- 새 도메인은 헥사고날로 만든다. 레거시 MVC 코드는 ERD v3 전환 때 모두 지웠다. 공통 코드는 global/{error,logging,security,audit,config}에 둔다.
+- 새 도메인의 컨트롤러·포트·예외·로그·이벤트는 docs/tenant-guide.md 를 따른다(학원 격리, @CurrentUser, @PreAuthorize, @Audited, ErrorCode). 권한·감사·academyId 누락은 ArchitectureTest 가 잡는다.
 - 헥사고날 전환은 refactor/{domain}/... 브랜치에서 계획 승인을 받은 뒤에만 한다.
 - 레거시 vs v3: ADMIN/USER/GUEST 역할과 네이버 OAuth2는 레거시라 지웠다. 되살리지 않는다. 모든 코드는 ERD v3(SUPER_ADMIN/ACADEMY_ADMIN/STUDENT, 자체 로그인, academy_id 멀티테넌트)를 따른다.
 - 객체 변환은 MapStruct를 쓴다. 의존성 추가는 아래 승인 영역이다.
@@ -114,4 +114,7 @@
 ## 자주 하는 실수
 
 AI가 실수하면 날짜와 한 줄을 여기에 추가한다. 같은 실수가 반복되면 훅이나 CI 검사로 승격한다.
+
+- 2026-12-17 · hide mission record의 --evidence에 여러 줄을 넘겨 첫 줄만 기록됨 → 한 줄 문자열로 ' / '로 이어 쓴다
+- 2026-12-17 · 윈도우에서 파일 여러 개를 셸 명령 하나로 만들다 길이 제한에 걸려 통째로 실행되지 않음 → 파일 쓰기 도구를 쓰거나 명령을 나누고, 실행 결과를 확인한 뒤 완료로 표시한다
 
