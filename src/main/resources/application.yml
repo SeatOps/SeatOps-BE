@@ -5,6 +5,9 @@ spring:
     active: local
   application:
     name: deachan
+  autoconfigure:
+    # JWT만 쓰므로 Boot가 기본 사용자를 만들고 비밀번호를 로그에 찍지 않게 한다
+    exclude: org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration
   jpa:
     hibernate:
       naming:
@@ -15,3 +18,10 @@ server:
     threads:
       max: 300
       min-spare: 30
+
+app:
+  jwt:
+    secret-key: ${JWT_SECRET_KEY}
+  cors:
+    # 쉼표로 여러 개. prod만 기본값 없이 CORS_ALLOWED_ORIGINS를 반드시 넣는다
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:3000}

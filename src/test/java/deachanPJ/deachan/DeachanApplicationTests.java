@@ -7,6 +7,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -25,6 +26,13 @@ class DeachanApplicationTests extends IntegrationTestSupport {
 		mockMvc.perform(get("/actuator/health"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.status").value("UP"));
+	}
+
+	@Test
+	@DisplayName("헬스체크는 GET만 로그인 없이 열린다")
+	void healthOpensOnlyGet() throws Exception {
+		mockMvc.perform(post("/actuator/health"))
+				.andExpect(status().isUnauthorized());
 	}
 
 }

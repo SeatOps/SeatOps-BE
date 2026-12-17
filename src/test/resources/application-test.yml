@@ -5,3 +5,8 @@ spring:
       ddl-auto: validate
   flyway:
     locations: classpath:db/migration/common
+
+# 테스트 전용 가짜 키. 로컬 .env 없이도 같은 결과가 나오게 고정한다.
+app:
+  jwt:
+    secret-key: test-only-jwt-secret-key-0123456789-abcdefghijklmnop
