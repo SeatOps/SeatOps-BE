@@ -20,6 +20,16 @@
             "timeout": 15
           }
         ]
+      },
+      {
+        "matcher": "run_workflow",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node hooks/guard.mjs antigravity",
+            "timeout": 15
+          }
+        ]
       }
     ]
   }
