@@ -41,6 +41,7 @@ public ResponseEntity<ClassroomResponse> create(
 | 로그인 없이 | `@PermitAllEndpoint` + `SecurityConfig` 공개 목록에 주소 추가 |
 
 슈퍼어드민은 학원을 전환한 동안 `ACADEMY_ADMIN` 역할**만** 가진다. 그래서 관리자 API에 `SUPER_ADMIN`을 따로 적지 않고, 슈퍼어드민 전용 API는 전환하지 않은 토큰으로 부른다. `user.role()`과 감사 기록의 사용자는 전환 중에도 슈퍼어드민 그대로다.
+공개 주소는 하나씩 적는다(`/api/auth/**`처럼 묶어 열지 않는다). 따라 할 예시는 `domain/auth`의 `AuthController`다. 쿠키로 판단하는 공개 API는 `AllowedOriginGuard`로 우리 프론트에서 온 요청인지도 확인한다.
 전환하지 않은 슈퍼어드민은 관리자 API에서 403이므로, 관리자·학생 API에서 `user.academyId()`는 null이 아니다.
 
 ## 3. 포트에 academyId, 다른 학원은 404
@@ -89,6 +90,7 @@ public enum ClassroomErrorCode implements ErrorCode {
 | `ForbiddenException` 403 | 역할은 맞지만 할 수 없음 |
 | `UnauthorizedException` 401 | 로그인 정보가 없거나 쓸 수 없음 |
 | `ValidationException` 400 | `@Valid`로 거르지 못한 입력값 오류 |
+| `ServiceUnavailableException` 503 | Redis처럼 꼭 필요한 저장소를 쓸 수 없음 |
 
 화면에 보여 줄 자료가 있으면 문구와 `details`를 함께 넘긴다.
 
@@ -161,6 +163,16 @@ public void onCreated(ClassroomCreatedEvent event) { ... }
 - 리스너에서 DB를 바꾸려면 `@Transactional(propagation = Propagation.REQUIRES_NEW)`를 붙인다.
 - 이벤트에는 엔티티가 아니라 ID 같은 값만 담는다.
 - 잡지 않은 예외는 `event=async_task_failed`로 스택까지 남는다. 메일 발송 예외처럼 메시지에 이메일이 들어 있으면 리스너에서 잡아 `reason`만 남긴다.
+
+### 로그인 끊기
+
+사용자 정지·승인 취소·역할 변경·학원 정지를 저장하는 서비스는 같은 트랜잭션에서 이 이벤트를 낸다. 커밋된 뒤 그 사용자들의 모든 기기가 로그아웃된다.
+
+```java
+eventPublisher.publishEvent(new UserSessionsRevokeRequested(List.of(userId)));
+```
+
+이미 나간 액세스 토큰은 만료(최대 1시간)까지 조회에 쓸 수 있고, 쓰기는 상태 재확인이 막는다. 끊기에 실패하면 `event=auth_sessions_revoke_failed`와 `auth_session_revoke_failed_total`로 남는다.
 
 ## 9. 현재 시각
 

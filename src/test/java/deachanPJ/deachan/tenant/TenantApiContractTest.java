@@ -7,7 +7,6 @@ import deachanPJ.deachan.sample.classroom.application.usecase.SampleClassroomUse
 import deachanPJ.deachan.sample.classroom.domain.exception.SampleClassroomErrorCode;
 import deachanPJ.deachan.sample.classroom.domain.model.SampleClassroom;
 import deachanPJ.deachan.sample.classroom.presentation.api.SampleClassroomController;
-import deachanPJ.deachan.sample.classroom.presentation.api.SampleOpenController;
 import deachanPJ.deachan.sample.classroom.presentation.api.SampleSuperAdminController;
 import deachanPJ.deachan.support.WebMvcTestSupport;
 import org.junit.jupiter.api.DisplayName;
@@ -46,7 +45,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** 모든 도메인이 공유하는 API 계약: 인증·인가·실패 응답·쓰기 상태 재확인. */
-@WebMvcTest({SampleClassroomController.class, SampleSuperAdminController.class, SampleOpenController.class})
+@WebMvcTest({SampleClassroomController.class, SampleSuperAdminController.class})
 @ExtendWith(OutputCaptureExtension.class)
 class TenantApiContractTest extends WebMvcTestSupport {
 
@@ -151,13 +150,11 @@ class TenantApiContractTest extends WebMvcTestSupport {
     }
 
     @Test
-    @DisplayName("조회와 공개 API는 상태를 다시 확인하지 않는다")
-    void readsAndPublicApisSkipStatusCheck() throws Exception {
+    @DisplayName("조회는 상태를 다시 확인하지 않는다")
+    void readsSkipStatusCheck() throws Exception {
         given(classroomUseCase.get(7L, 1L)).willReturn(new SampleClassroom(1L, 7L, "A"));
 
         request(get(URL + "/1"), tokens.academyAdmin(71, 7)).andExpect(status().isOk());
-        request(post("/api/auth/sample-open"), tokens.academyAdmin(71, 7)).andExpect(status().isOk());
-        request(post("/api/auth/sample-open"), "broken-token-value").andExpect(status().isOk());
 
         verify(accountStatusRepository, never()).findStatus(any(), any());
     }

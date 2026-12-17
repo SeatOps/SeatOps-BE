@@ -8,6 +8,11 @@ spring:
   autoconfigure:
     # JWT만 쓰므로 Boot가 기본 사용자를 만들고 비밀번호를 로그에 찍지 않게 한다
     exclude: org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration
+  data:
+    redis:
+      # 기본 60초면 Redis 장애 때 로그인 요청이 1분씩 매달린다. 짧게 끊고 503으로 답한다
+      connect-timeout: 2s
+      timeout: 2s
   jpa:
     hibernate:
       naming:
@@ -22,6 +27,15 @@ server:
 app:
   jwt:
     secret-key: ${JWT_SECRET_KEY}
+  auth:
+    # 리프레시 쿠키를 HTTPS로만 보낸다. http로 여는 local·docker만 끈다
+    cookie-secure: true
+  # 첫 슈퍼어드민. 네 값이 모두 있고 슈퍼어드민이 없을 때만 한 번 만든다
+  super-admin:
+    login-id: ${SUPER_ADMIN_LOGIN_ID:}
+    password: ${SUPER_ADMIN_PASSWORD:}
+    name: ${SUPER_ADMIN_NAME:}
+    email: ${SUPER_ADMIN_EMAIL:}
   cors:
     # 쉼표로 여러 개. prod만 기본값 없이 CORS_ALLOWED_ORIGINS를 반드시 넣는다
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:3000}

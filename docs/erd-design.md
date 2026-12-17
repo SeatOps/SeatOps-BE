@@ -193,7 +193,7 @@ UNIQUE KEY uk_subject_name (academy_id, name_active)
 
 - `UNIQUE(academy_id, email)`: 학원 안에서 이메일 중복 금지. 다른 학원에는 같은 이메일 허용(한 사람 = 한 학원 계정).
 - 상태 의미
-  - 학생 `PENDING`: 가입 신청 후 승인 대기. 로그인 불가.
+  - 학생 `PENDING`: 가입 신청 후 승인 대기. 로그인은 되지만 수업 조회·예약은 막힌다(`rbac-design.md` 3장).
   - 관리자 `PENDING`: 초대 메일 발송 후 비밀번호 설정 전.
 - 탈퇴·가입 거절은 행을 실제로 지운다(hard delete). `student`, `enrollment`, `reservation`도 함께 지운다.
 
@@ -378,7 +378,7 @@ UNIQUE KEY uk_subject_name (academy_id, name_active)
 
 | 데이터 | 키 예시 | 만료 |
 |---|---|---|
-| 리프레시 토큰 | `refresh:{userId}:{tokenId}` | 토큰 만료와 같음 |
+| 리프레시 토큰 | `refresh:{userId}:{sid}`, `refresh-sessions:{userId}` | 토큰 만료와 같음 |
 | 이메일 인증번호 | `email-code:{email}` | 5분 |
 | 관리자 초대 토큰 | `invite:{token}` | 72시간 |
 | 로그인 실패 횟수 | `login-fail:{loginId}` | 30분(5회 실패 시 잠금) |

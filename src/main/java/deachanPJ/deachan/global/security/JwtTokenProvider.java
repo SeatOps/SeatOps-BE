@@ -2,6 +2,7 @@ package deachanPJ.deachan.global.security;
 
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.ExpiredJwtException;
+import io.jsonwebtoken.JwtBuilder;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
@@ -12,11 +13,15 @@ import org.springframework.stereotype.Component;
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Date;
+import java.util.UUID;
 
 /**
- * 서명 키와 jjwt를 다루는 유일한 클래스. 지금은 액세스 토큰 검증만 하고, 발급은 인증 작업 때 여기에 더한다.
- * 클레임: sub(userId), role, academyId(없을 수 있음), typ(access|refresh), iat, exp
+ * 서명 키와 jjwt를 다루는 유일한 클래스. 토큰 수명은 부르는 쪽(auth 도메인)이 정한다.
+ * 액세스: sub(userId), role, academyId(없을 수 있음), typ=access, iat, exp
+ * 리프레시: sub(userId), sid(로그인한 기기), jti, typ=refresh, iat, exp
  */
 @Component
 public class JwtTokenProvider {
@@ -25,6 +30,8 @@ public class JwtTokenProvider {
     public static final String CLAIM_ACADEMY_ID = "academyId";
     public static final String CLAIM_TYPE = "typ";
     public static final String TYPE_ACCESS = "access";
+    public static final String TYPE_REFRESH = "refresh";
+    public static final String CLAIM_SESSION_ID = "sid";
 
     private final SecretKey secretKey;
     private final Clock clock;
@@ -34,16 +41,64 @@ public class JwtTokenProvider {
         this.clock = clock;
     }
 
+    public String issueAccessToken(LoginUser user, Duration ttl) {
+        JwtBuilder builder = Jwts.builder()
+                .subject(String.valueOf(user.userId()))
+                .claim(CLAIM_ROLE, user.role().name())
+                .claim(CLAIM_TYPE, TYPE_ACCESS);
+        if (user.academyId() != null) {
+            builder.claim(CLAIM_ACADEMY_ID, user.academyId());
+        }
+        return sign(builder, ttl);
+    }
+
+    public String issueRefreshToken(RefreshTokenClaims claims, Duration ttl) {
+        return sign(Jwts.builder()
+                .subject(String.valueOf(claims.userId()))
+                // iat는 초 단위라, jti가 없으면 같은 초에 재발급한 토큰이 이전 토큰과 똑같아져 재사용을 알아낼 수 없다
+                .id(UUID.randomUUID().toString())
+                .claim(CLAIM_SESSION_ID, claims.sessionId())
+                .claim(CLAIM_TYPE, TYPE_REFRESH), ttl);
+    }
+
+    private String sign(JwtBuilder builder, Duration ttl) {
+        Instant now = clock.instant();
+        return builder
+                .issuedAt(Date.from(now))
+                .expiration(Date.from(now.plus(ttl)))
+                .signWith(secretKey)
+                .compact();
+    }
+
     /** @throws InvalidTokenException 서명·만료·종류·클레임 중 하나라도 맞지 않을 때 */
     public LoginUser parseAccessToken(String token) {
         Claims claims = parse(token);
         try {
-            if (!TYPE_ACCESS.equals(claims.get(CLAIM_TYPE, String.class))) {
-                throw new InvalidTokenException(TokenFailure.WRONG_TYPE);
-            }
+            requireType(claims, TYPE_ACCESS);
             return toLoginUser(claims);
         } catch (JwtException | IllegalArgumentException e) {
             throw new InvalidTokenException(TokenFailure.INVALID_CLAIMS);
+        }
+    }
+
+    /** @throws InvalidTokenException 서명·만료·종류·클레임 중 하나라도 맞지 않을 때 */
+    public RefreshTokenClaims parseRefreshToken(String token) {
+        Claims claims = parse(token);
+        try {
+            requireType(claims, TYPE_REFRESH);
+            String sessionId = claims.get(CLAIM_SESSION_ID, String.class);
+            if (sessionId == null || claims.getExpiration() == null) {
+                throw new InvalidTokenException(TokenFailure.INVALID_CLAIMS);
+            }
+            return new RefreshTokenClaims(Long.valueOf(claims.getSubject()), sessionId);
+        } catch (JwtException | IllegalArgumentException e) {
+            throw new InvalidTokenException(TokenFailure.INVALID_CLAIMS);
+        }
+    }
+
+    private void requireType(Claims claims, String type) {
+        if (!type.equals(claims.get(CLAIM_TYPE, String.class))) {
+            throw new InvalidTokenException(TokenFailure.WRONG_TYPE);
         }
     }
 
