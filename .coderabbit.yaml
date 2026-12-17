@@ -1,0 +1,141 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: "ko-KR"
+
+tone_instructions: >-
+  간결하고 단호하지만 예의 바르게 존댓말로 리뷰한다.
+  운영 장애, 동시성·정합성, 멀티테넌트(academy_id) 격리 누락, 보안, 성능 병목을 최우선 지적한다.
+  헥사고날 위반, 트랜잭션 경계, JPA N+1, 기존 Flyway 훼손을 우선하며 스타일성 nit는 인라인 코멘트로 달지 않는다.
+  지적 시 사유와 권장 대안을 함께 제시한다.
+
+reviews:
+  profile: "chill"
+  high_level_summary: true
+  collapse_walkthrough: false
+  poem: false
+
+  auto_review:
+    enabled: true
+    drafts: false
+    base_branches:
+      - "^develop$"
+      - "^main$"
+    ignore_title_keywords:
+      - "WIP"
+      - "draft"
+
+  path_filters:
+    - "!build/**"
+    - "!.gradle/**"
+    - "!gradle/**"
+    - "!gradlew*"
+    - "!**/generated/**"
+    - "!graphify-out/**"
+    - "!**/*.lock"
+    - "!logs/**"
+    - "!.idea/**"
+    - "!.vscode/**"
+    - "!out/**"
+
+  path_instructions:
+    - path: "src/main/java/deachanPJ/deachan/**/presentation/api/**"
+      instructions: |
+        - 인증/인가(SUPER_ADMIN, ACADEMY_ADMIN, STUDENT) 누락과 학원 간(academy_id) 접근 권한 검증 누락을 최우선으로 확인한다.
+        - Request DTO에 @Valid 및 @NotNull, @NotBlank, @Size 등 입력 검증 누락 여부를 확인한다.
+        - pagination, sort, filter 파라미터의 기본값과 최대값 제한을 확인한다.
+        - 예약 생성·변경·취소 등 중복 요청 위험이 있는 API의 멱등성·중복 방어를 확인한다.
+        - Request/Response DTO는 record 사용을 권장하고, 응답에 password, token, 내부 민감정보나 JPA Entity가 직접 노출되지 않는지 확인한다.
+        - 헥사고날 구조 기준으로 Controller가 UseCase 인터페이스에만 의존하며 Service 구현체, JPA Entity, Repository에 직접 의존하지 않는지 확인한다.
+        - Controller에 비즈니스 로직이나 쿼리 조립 로직이 들어가지 않았는지 확인한다.
+        - 기존 컨트롤러는 ResponseEntity<응답 record>를 그대로 반환하므로 임의의 공통 래퍼 추가 여부를 확인한다.
+
+    - path: "src/main/java/deachanPJ/deachan/**/application/{usecase,service}/**"
+      instructions: |
+        - UseCase/Service가 도메인 흐름 조율과 트랜잭션 경계 관리에 집중하는지 확인한다.
+        - 조회 전용 흐름에 @Transactional(readOnly = true) 적용 여부를 확인한다.
+        - Controller, HttpServletRequest, JPA Entity, SpringData Repository 등 Web/Infrastructure 구현체가 Application 계층으로 새지 않는지 확인한다.
+        - 새 코드가 기존 MVC 코드(domain/global 등)를 사용할 때 인터페이스를 거치는지 확인한다.
+        - 같은 좌석 동시 예약·변경, 같은 회차 중복 예약, 좌석 템플릿 수정 낙관적 락 등 동시성·정합성 취약점을 집중 리뷰한다.
+        - 멀티테넌트(academy_id) 소유권 검증이 누락되어 다른 학원 리소스를 조회·수정·삭제할 위험이 없는지 확인한다.
+        - 시간 기반 규칙(예약 오픈·마감·취소·변경 가능 기간)이 LocalDateTime.now() 직접 호출 대신 주입된 Clock을 사용하는지 확인한다.
+        - JPA lazy loading이 트랜잭션 밖에서 발생할 가능성을 확인한다.
+
+    - path: "src/main/java/deachanPJ/deachan/domain/*/domain/**"
+      instructions: |
+        - 패키지 이름이 usecase/repository 스타일인지 확인한다(port/in, port/out 사용 금지).
+        - 도메인 모델이 Spring, JPA, Web, DB 기술에 의존하지 않는지 확인한다.
+        - public setter, 무분별한 @Setter 사용을 지적하고 상태 변경 로직이 도메인 메서드 안에 캡슐화되어 있는지 확인한다.
+        - Tell, Don't Ask 원칙을 위반하는 서비스 중심 상태 변경 로직을 지적한다.
+        - 레거시 역할(ADMIN, USER, GUEST)이나 네이버 OAuth2 코드가 되살아나지 않았는지 확인한다(ERD v3 기준: SUPER_ADMIN, ACADEMY_ADMIN, STUDENT, 자체 로그인).
+
+    - path: "src/main/java/deachanPJ/deachan/**/infrastructure/persistence/**"
+      instructions: |
+        - RepositoryAdapter가 domain/repository 포트를 구현하는 방향인지, Domain이 Infrastructure를 직접 참조하지 않는지 확인한다.
+        - MapStruct 매퍼에 unmappedTargetPolicy = ReportingPolicy.ERROR가 적용되어 있고 ID·상태·academy_id·deletedAt 등 매핑 누락이 없는지 확인한다.
+        - N+1 query 가능성, FetchType.EAGER, 컬렉션 fetch join + pagination 조합을 최우선으로 확인한다.
+        - findAll()의 무분별한 사용, count query 비용이 큰 pageable query, index를 타지 않는 조건(like '%keyword%' 등)을 지적한다.
+        - @Query/nativeQuery 사용 시 파라미터 바인딩, SQL injection, MySQL 8.0 인덱스 활용 가능성을 확인한다.
+        - soft delete(deletedAt)와 academy_id 조건이 조회·수정·삭제 쿼리에 일관되게 반영되는지 확인한다.
+        - cascade, orphanRemoval 사용이 의도치 않은 데이터 삭제 위험을 만들지 않는지 확인한다.
+
+    - path: "src/main/java/deachanPJ/deachan/**/{security/**,auth/**,SecurityConfig.java,*Jwt*.java,*Filter.java}"
+      instructions: |
+        - SecurityConfig의 requestMatchers 순서, permitAll 범위, 역할별 권한(SUPER_ADMIN, ACADEMY_ADMIN, STUDENT) 정책을 집중 리뷰한다.
+        - JWT secret 길이, claim 타입 변환 안전성, null/만료 처리, 로그아웃·변조된 refresh token 재발급 차단(Redis 포함) 흐름을 확인한다.
+        - 승인 전 계정 로그인 거부, 다른 학원 관리자·학생 접근 차단(멀티테넌트 격리) 여부를 확인한다.
+        - 로그나 예외 응답에 token, password, credential, PII가 남지 않는지 확인한다.
+
+    - path: "src/main/java/deachanPJ/deachan/domain/global/**"
+      instructions: |
+        - 기존 MVC global 코드 변경은 전 도메인에 영향을 미치므로 꼭 필요한 변경인지, 기존 API 응답·예외 처리 흐름과 호환되는지 확인한다.
+        - 예외 로그에 민감정보가 노출되지 않는지, CustomControllerAdvice의 HTTP 상태 코드 매핑이 적절한지 확인한다.
+
+    - path: "src/main/resources/db/migration/**"
+      instructions: |
+        - 이미 Git에 커밋된 기존 V*.sql 파일이 수정·삭제되었는지 최우선으로 확인한다(Flyway 체크섬 깨짐 — 새 V 파일 추가만 허용).
+        - FK, unique constraint, NOT NULL, index, academy_id 멀티테넌트 컬럼이 ERD v3와 도메인 규칙에 일치하는지 확인한다.
+        - MySQL 8.0 호환성과 대용량 조회 조건에 필요한 복합 인덱스 누락 여부를 확인한다.
+
+    - path: "src/test/java/**"
+      instructions: |
+        - 새 기능·변경마다 서비스 단위 테스트가 있는지, happy path 외 실패·경계값·권한 실패·멀티테넌트 격리 케이스가 포함됐는지 확인한다.
+        - 서비스 단위 테스트가 Spring 컨텍스트 없이 포트를 mock하고, 시간 규칙은 고정 Clock을 쓰는지 확인한다.
+        - API 계약(URL·요청/응답 필드)을 새로 만들거나 바꿀 때 @WebMvcTest가 있는지 확인한다.
+        - 리포지토리 테스트가 H2 대신 Testcontainers MySQL 8.0을 사용하는지 확인한다.
+        - @SpringBootTest 통합 테스트는 support/IntegrationTestSupport를 상속하고 AGENTS.md의 핵심 시나리오 9개 범위를 벗어나 남발되지 않았는지 확인한다.
+        - 테스트 간 데이터 격리(@BeforeEach 등)가 보장되는지 확인한다.
+
+    - path: "**/application*.{yaml,yml,properties}"
+      instructions: |
+        - credentials, API key, DB 비밀번호, JWT secret이 평문으로 노출되지 않았는지 최우선으로 확인한다.
+        - 환경 변수 참조(${VAR}) 누락이나 기본값의 보안 영향을 확인한다.
+        - prod profile에서 show-sql, format_sql, ddl-auto(validate 외 위험 설정)가 안전하게 설정되어 있는지 확인한다.
+
+    - path: "**/build.gradle*"
+      instructions: |
+        - 의존성 추가는 팀 승인 영역이므로 필요성, 보안 취약점, 버전 충돌(MapStruct·Lombok 바인딩, Spring Boot, Testcontainers 등)을 확인한다.
+        - 불필요하게 무거운 라이브러리 추가를 지적한다.
+
+    - path: "**/.env*"
+      instructions: |
+        - .env.example 외 실제 .env 파일이 커밋되었거나 실제 secret 값이 들어갔다면 즉시 지적한다.
+
+    - path: "Dockerfile"
+      instructions: |
+        - JRE 베이스 이미지 버전 고정과 비루트(non-root) 사용자 실행 여부를 확인한다.
+        - 런타임 이미지에 불필요한 파일이나 secret이 포함되지 않는지 확인한다.
+
+    - path: "docker-compose*.yml"
+      instructions: |
+        - secret은 .env 참조만 사용하고 평문 값이 들어가지 않았는지 확인한다.
+        - MySQL/Redis healthcheck, 포트 노출, volume, restart 정책이 개발/운영 목적에 맞는지 확인한다.
+
+    - path: ".github/**"
+      instructions: |
+        - PR·이슈 템플릿의 한글 인코딩 깨짐과 체크리스트 실효성을 확인한다.
+        - GitHub Actions에서 main/develop 브랜치 정책, Testcontainers(MySQL·Redis) 실행, 기존 마이그레이션 검사, secret 노출 가능성을 확인한다.
+
+knowledge_base:
+  code_guidelines:
+    enabled: true
+    filePatterns:
+      - "AGENTS.md"

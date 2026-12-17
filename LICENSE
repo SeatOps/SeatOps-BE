@@ -1,0 +1,25 @@
+Copyright (c) 2026 SeatOps Contributors (SeatOps Team). All rights reserved.
+
+This repository and all original contents created by the copyright holders
+(including source code, documentation, and assets) are proprietary.
+
+Except for viewing and forking this repository as permitted by the GitHub
+Terms of Service, no part of this repository may be reproduced, distributed,
+modified, transmitted, or used for any commercial or non-commercial purpose
+without the prior written permission of the copyright holders.
+
+Third-party components included in or referenced by this repository (such as
+Gradle Wrapper and external libraries) remain subject to their respective
+licenses.
+
+THIS SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED.
+
+---
+
+이 저장소에 포함된 저작권자의 모든 원본 소스코드, 문서 및 자산은 저작권법의
+보호를 받습니다. GitHub 이용약관상 허용되는 열람 및 포크 외에, 저작권자의 사전
+서면 허가 없는 복제, 수정, 배포, 파생 저작물 생성 및 상업적·비상업적 이용을
+금지합니다. 제3자 구성 요소(Gradle Wrapper 및 외부 라이브러리 등)는 각자의
+라이선스를 따릅니다. 본 소프트웨어는 어떠한 보증도 없이 "있는 그대로(AS IS)"
+제공됩니다.
