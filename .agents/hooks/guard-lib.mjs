@@ -1,7 +1,7 @@
 // SeatOps AI 차단 훅 공용 판정 함수 (도구 중립, Node 18 이상, 외부 패키지 없음)
 // 진입점 guard.mjs 가 Claude·Antigravity·Codex 입력을 풀어 이 함수들에 넘긴다.
-// 차단 대상: AI의 git commit/push, .env* 쓰기(.env.example 제외), 이미 git에 있는 db/migration 하위 V*.sql 수정.
-// 새 V*.sql 파일 만들기와 그 밖의 파일 수정은 막지 않는다.
+// 차단 대상: AI의 main/develop 커밋·푸시 및 force/삭제 푸시, .env* 쓰기(.env.example 제외), 이미 git에 있는 db/migration 하위 V*.sql 수정.
+// 작업 브랜치(feat/fix/chore 등)의 일반 git commit/push, 새 V*.sql 파일 만들기와 그 밖의 파일 수정은 막지 않는다.
 import { execFileSync } from 'node:child_process';
 import { existsSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MAX_DEPTH = 6;
 
-export const MSG_GIT = '차단: AI는 git commit / git push 를 실행할 수 없습니다. 변경 내용과 커밋 메시지 초안만 사람에게 알려 주세요. 커밋·푸시는 사람이 diff를 확인한 뒤 직접 합니다.';
+export const MSG_GIT = '차단: AI는 main/develop 브랜치 커밋·푸시와 force/삭제 푸시(--force, -f, --all, --mirror, --delete)를 실행할 수 없습니다. 작업 브랜치에서 커밋·푸시한 뒤 PR로 올려 주세요.';
 export const MSG_ENV = '차단: .env* 파일(.env.example 제외)은 AI가 쓰거나 고칠 수 없습니다(비밀 값 보호). 필요한 변경 내용을 사람에게 알려 주세요.';
 export const MSG_MIGRATION = '차단: 이미 git에 있는 Flyway 마이그레이션(db/migration 하위 V*.sql)은 수정할 수 없습니다. 변경이 필요하면 새 버전 번호의 V 파일을 추가하세요.';
 export const MSG_BAD_INPUT = '차단: 훅이 입력을 읽지 못해 안전을 확인할 수 없습니다. 같은 작업을 다시 시도하고, 계속 막히면 사람에게 알려 주세요.';
@@ -22,8 +22,10 @@ const MIGRATION_GLOB_PATTERN = /^V[\w.*?[\]-]*\.sql$/i;
 // 파일을 쓰거나 바꾸거나 지우는 명령 표지 (읽기 전용 cat/type/ls 는 해당 없음)
 const WRITE_PATTERN = /(>|\btee\b|\bset-content\b|\badd-content\b|\bclear-content\b|\bout-file\b|\bsed\b[^|;&\n]*\s-\w*i|\bperl\b[^|;&\n]*\s-\w*i|\bcp\b|\bmv\b|\bcopy(-item)?\b|\bmove(-item)?\b|\brm\b|\bdel\b|\berase\b|\bremove-item\b|\bren\b|\brename-item\b|\bnew-item\b|\btruncate\b|\bdd\b|::(?:WriteAllText|WriteAllLines|WriteAllBytes|AppendAllText|AppendAllLines|Create|Delete|Move|Copy|Replace)\b|\bStreamWriter\b|\bgit(?:\.exe)?\b[^|;&\n]*\b(?:checkout|restore|apply)\b)/i;
 
-const BLOCKED_GIT_SUBCMDS = new Set(['commit', 'push', 'commit-tree', 'send-pack']);
+const ALWAYS_BLOCKED_GIT_SUBCMDS = new Set(['commit-tree', 'send-pack']);
+const PROTECTED_BRANCHES = new Set(['main', 'develop']);
 const GIT_OPTS_WITH_ARG = new Set(['--git-dir', '--work-tree', '--namespace', '--exec-path', '--config-env', '--super-prefix']);
+const PUSH_OPTS_WITH_ARG = new Set(['--repo', '--receive-pack', '--exec', '--push-option', '-o', '--signed', '--force-with-lease']);
 const SHELL_PREFIX_KEYWORDS = new Set(['then', 'do', 'else', 'elif', 'if', 'while', 'until', 'time', 'exec', 'command', 'nohup', 'call', '!']);
 const POSIX_SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'ash', 'fish']);
 const PS_SHELLS = new Set(['powershell', 'pwsh']);
@@ -43,6 +45,78 @@ const isPythonName = (name) => name === 'python' || name === 'py' || /^python3(\
 
 function git(dir, args) {
   return execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+}
+
+// 현재 체크아웃된 브랜치 이름을 돌려준다. detached HEAD 이거나 git 조회 실패 시 null(안전한 쪽: 차단).
+function getCurrentBranch(dir) {
+  if (!dir || !isDir(dir)) return null;
+  try {
+    const branch = git(dir, ['branch', '--show-current']).trim();
+    return branch || null;
+  } catch {
+    return null;
+  }
+}
+
+const isProtectedBranch = (name) => !name || PROTECTED_BRANCHES.has(String(name).toLowerCase());
+
+function normalizeRefTarget(refspec) {
+  const s = String(refspec ?? '').trim();
+  const colon = s.indexOf(':');
+  const dest = (colon >= 0 ? s.slice(colon + 1) : s).replace(/^\+/, '');
+  return dest.replace(/^refs\/heads\//i, '');
+}
+
+function checkGitPushArgs(subArgs, gitDir, hasExplicitGitDir) {
+  const pos = [];
+  let afterDoubleDash = false;
+
+  for (let i = 0; i < subArgs.length; i++) {
+    const a = subArgs[i].value;
+    if (!afterDoubleDash && a === '--') { afterDoubleDash = true; continue; }
+    if (!afterDoubleDash && a.startsWith('-')) {
+      const low = a.toLowerCase();
+      if (
+        low === '-f' || low === '--force' ||
+        low === '--force-with-lease' || low.startsWith('--force-with-lease=') ||
+        low === '--force-if-includes' ||
+        low === '--all' || low === '--mirror' ||
+        low === '-d' || low === '--delete' || low === '--prune'
+      ) {
+        return MSG_GIT;
+      }
+      // 단축 플래그 묶음(-fu, -uf, -df 등)에 f 또는 d 가 포함되면 차단
+      if (/^-[a-z]+$/i.test(a) && /[fd]/i.test(a.slice(1))) {
+        return MSG_GIT;
+      }
+      if (PUSH_OPTS_WITH_ARG.has(low) && !low.includes('=') && i + 1 < subArgs.length) {
+        i++;
+      }
+      continue;
+    }
+    pos.push(a);
+  }
+
+  // refspec 이 명시된 경우(git push <remote> <refspec>...) 각 refspec 검사
+  if (pos.length >= 2) {
+    for (let k = 1; k < pos.length; k++) {
+      const ref = pos[k];
+      if (ref.startsWith('+') || ref.startsWith(':')) return MSG_GIT;
+      const target = normalizeRefTarget(ref);
+      if (!target) return MSG_GIT;
+      if (target.toUpperCase() === 'HEAD') {
+        if (hasExplicitGitDir || isProtectedBranch(getCurrentBranch(gitDir))) return MSG_GIT;
+      } else if (isProtectedBranch(target)) {
+        return MSG_GIT;
+      }
+    }
+    return null;
+  }
+
+  // refspec 생략(git push / git push origin): 현재 브랜치가 main·develop·detached 이면 차단
+  if (hasExplicitGitDir) return MSG_GIT;
+  if (isProtectedBranch(getCurrentBranch(gitDir))) return MSG_GIT;
+  return null;
 }
 
 // 가장 가까운 기존 폴더에서 git 이 추적 중인 파일 목록(전체 경로, / 구분)을 돌려준다. git 을 못 쓰면 null.
@@ -577,15 +651,27 @@ function checkGitAliasValue(val, cwd, depth) {
 
 function evalGitWords(args, cwd, depth) {
   let i = 0;
+  let gitDir = cwd && isDir(cwd) ? cwd : null;
+  let hasExplicitGitDir = false;
   while (i < args.length) {
     const w = args[i].value;
-    if (w === '-C' && i + 1 < args.length) { i += 2; continue; }
-    if (w.startsWith('-C') && w.length > 2) { i++; continue; }
+    if (w === '-C' && i + 1 < args.length) {
+      const target = args[i + 1].value;
+      gitDir = gitDir ? path.resolve(gitDir, target) : path.resolve(target);
+      i += 2;
+      continue;
+    }
+    if (w.startsWith('-C') && w.length > 2) {
+      const target = w.slice(2);
+      gitDir = gitDir ? path.resolve(gitDir, target) : path.resolve(target);
+      i++;
+      continue;
+    }
     if (w === '-c' && i + 1 < args.length) {
       const pair = args[i + 1].value;
       const eq = pair.indexOf('=');
       if (eq > 0 && /^alias\./i.test(pair.slice(0, eq))) {
-        const v = checkGitAliasValue(pair.slice(eq + 1), cwd, depth);
+        const v = checkGitAliasValue(pair.slice(eq + 1), gitDir || cwd, depth);
         if (v) return v;
       }
       i += 2;
@@ -595,12 +681,13 @@ function evalGitWords(args, cwd, depth) {
       const pair = w.slice(2);
       const eq = pair.indexOf('=');
       if (eq > 0 && /^alias\./i.test(pair.slice(0, eq))) {
-        const v = checkGitAliasValue(pair.slice(eq + 1), cwd, depth);
+        const v = checkGitAliasValue(pair.slice(eq + 1), gitDir || cwd, depth);
         if (v) return v;
       }
       i++;
       continue;
     }
+    if (w === '--git-dir' || w.startsWith('--git-dir=')) hasExplicitGitDir = true;
     if (GIT_OPTS_WITH_ARG.has(w) && i + 1 < args.length) { i += 2; continue; }
     if (w.startsWith('-')) { i++; continue; }
     break;
@@ -608,7 +695,14 @@ function evalGitWords(args, cwd, depth) {
 
   if (i >= args.length) return null;
   const sub = args[i].value.toLowerCase();
-  if (BLOCKED_GIT_SUBCMDS.has(sub)) return MSG_GIT;
+  if (ALWAYS_BLOCKED_GIT_SUBCMDS.has(sub)) return MSG_GIT;
+  if (sub === 'commit') {
+    if (hasExplicitGitDir) return MSG_GIT;
+    return isProtectedBranch(getCurrentBranch(gitDir)) ? MSG_GIT : null;
+  }
+  if (sub === 'push') {
+    return checkGitPushArgs(args.slice(i + 1), gitDir, hasExplicitGitDir);
+  }
 
   if (sub === 'config') {
     const pos = [];
@@ -623,7 +717,7 @@ function evalGitWords(args, cwd, depth) {
       pos.push(a);
     }
     if (pos.length >= 2 && /^alias\./i.test(pos[0])) {
-      return checkGitAliasValue(pos[1], cwd, depth);
+      return checkGitAliasValue(pos[1], gitDir || cwd, depth);
     }
   }
   return null;

@@ -36,12 +36,13 @@
 
 | 등급 | 대상 | 수단 |
 |---|---|---|
-| 차단 | AI의 git commit, git push | 이 규칙 + 훅(Claude·Antigravity·Codex) |
+| 차단 | AI의 main·develop 커밋·푸시, 모든 force·삭제 푸시(`--force`, `-f`, `--force-with-lease`, `--all`, `--mirror`, `--delete`) | 이 규칙 + 훅(Claude·Antigravity·Codex) |
 | 차단 | .env* 파일 수정 (비밀값 없는 .env.example 은 허용) | 훅(Claude·Antigravity·Codex) |
 | 차단 | 이미 git에 있는 **/db/migration/**/V*.sql 수정 (새 V 파일 추가는 허용) | 훅(Claude·Antigravity·Codex) + CI |
-| 승인 후 진행 | build.gradle 의존성, Security·JWT·필터, API 계약(URL·요청/응답 필드), 새 Flyway 마이그레이션 | 이 규칙 |
+| 승인 후 진행 | 작업 브랜치 `git commit`·`git push`, GitHub 이슈·PR 생성(`gh issue/pr create`), build.gradle 의존성, Security·JWT·필터, API 계약(URL·요청/응답 필드), 새 Flyway 마이그레이션 | 이 규칙 |
 
-- AI는 커밋·푸시를 직접 하지 않는다. 변경을 알려 주면 사람이 diff를 보고 커밋한다.
+- AI는 **사용자의 명시적 승인 없이** 커밋·푸시·GitHub 이슈/PR 생성을 실행하지 않는다. 승인을 받으면 작업 브랜치(`feature|fix|refactor|docs|test|chore/...`)에서만 커밋·푸시한다. `main`·`develop` 직접 커밋·푸시와 force/삭제 푸시는 훅이 강제 차단한다.
+- PR 머지는 사람이 직접 한다. AI는 머지하지 않는다.
 - 훅이 없거나 꺼진 도구도 위 표를 똑같이 지킨다. 마지막 방어선은 CI다.
 - git pre-commit 훅은 사람과 AI를 구분하지 못해 쓰지 않는다.
 - 훅이 막으면 우회하지 말고 이유를 사람에게 알린다.
@@ -64,7 +65,7 @@
 ## 답변·커밋 형식
 
 - 답변은 한국어로, 결론 한 문장 → 쉬운 말 설명 → 간결하게(군더더기 없이) 쓴다.
-- 커밋은 AI가 메시지 초안만 제안한다. 제목 `type(domain): 결론 한 문장`, 본문은 쉬운 말 2~3줄.
+- 커밋·PR 제목은 `type: 명사형 요약`으로 쓴다(괄호 scope와 "~한다" 문장형 어미는 쓰지 않고, 여러 항목은 "및", "&"로 잇는다). 본문은 쉬운 말 2~3줄, AI 표기(`Co-Authored-By` 등)는 넣지 않는다.
 - type 은 feat / fix / refactor / docs / test / chore 중 하나다.
 
 ## 브랜치 (경량 Git Flow)

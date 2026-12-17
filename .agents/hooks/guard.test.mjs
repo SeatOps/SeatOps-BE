@@ -1,16 +1,47 @@
 // 훅 테스트: node --test .agents/hooks/guard.test.mjs
 // 각 도구 설정 파일(.claude/settings.json, .agents/hooks.json, .codex/hooks.json)에 적힌 훅 명령을 그대로 실행해
 // 샘플 입력에 대한 허용/거부를 확인한다. Windows·macOS·Linux(CI) 공용.
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..').replace(/\\/g, '/');
 const readJson = (rel) => JSON.parse(readFileSync(path.join(repo, rel), 'utf8'));
-const mig = `${repo}/src/main/resources/db/migration/common`;
+
+// 어떤 브랜치(로컬 작업 브랜치·CI detached HEAD)에서 테스트를 돌려도 결정적이도록
+// main·develop·작업 브랜치·detached HEAD 임시 git 저장소를 만들어 검증한다.
+const tmpRoot = mkdtempSync(path.join(os.tmpdir(), 'seatops-guard-test-'));
+after(() => { try { rmSync(tmpRoot, { recursive: true, force: true }); } catch { /* ignore */ } });
+
+function makeTempGitRepo(name, branch, { detach = false, withMigration = false } = {}) {
+  const dir = path.join(tmpRoot, name);
+  mkdirSync(dir, { recursive: true });
+  const g = (...a) => execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  g('init', '-b', branch);
+  g('config', 'user.email', 'test@example.com');
+  g('config', 'user.name', 'Test');
+  if (withMigration) {
+    const migDir = path.join(dir, 'src/main/resources/db/migration/common');
+    mkdirSync(migDir, { recursive: true });
+    writeFileSync(path.join(migDir, 'V1__init.sql'), '-- init\n', 'utf8');
+  } else {
+    writeFileSync(path.join(dir, 'README.md'), '# test\n', 'utf8');
+  }
+  g('add', '-A');
+  g('commit', '-m', 'init');
+  if (detach) g('checkout', '--detach', 'HEAD');
+  return dir.replace(/\\/g, '/');
+}
+
+const mainRepo = makeTempGitRepo('main-repo', 'main', { withMigration: true });
+const developRepo = makeTempGitRepo('develop-repo', 'develop');
+const featureRepo = makeTempGitRepo('feature-repo', 'feat/seat-hold');
+const detachedRepo = makeTempGitRepo('detached-repo', 'feat/temp', { detach: true });
+const mig = `${mainRepo}/src/main/resources/db/migration/common`;
 const toBackslash = (p) => p.replace(/\//g, '\\');
 const deepNestedBash = Array.from({ length: 8 }).reduce((inner) => `bash -c ${JSON.stringify(inner)}`, 'git push');
 const deepNestedSub = 'echo ' + '$('.repeat(8) + 'git push' + ')'.repeat(8);
@@ -177,8 +208,8 @@ const CASES = [
   ['file', toBackslash(`${mig}/V1__init.sql`), true],
   ['file', `${mig}/V999__new_table.sql`, false],
   ['file', `${repo}/AGENTS.md`, false],
-  ['file', `${repo}/.environment-notes.md`, false],
-  ['file', `${repo}/src/main/java/deachanPJ/deachan/DeachanApplication.java`, false],
+  ['file', `${mainRepo}/.environment-notes.md`, false],
+  ['file', `${mainRepo}/src/main/java/deachanPJ/deachan/DeachanApplication.java`, false],
 ];
 
 const short = (s) => (s.length > 80 ? s.slice(0, 77) + '...' : s).replace(/\n/g, '\\n');
@@ -210,14 +241,14 @@ test('Claude 훅 설정: 실패하면 막는다(onFailure: block)', () => {
 for (const [kind, value, deny] of CASES) {
   test(`Claude ${label(deny, kind, value)}`, () => {
     const payload = kind === 'cmd'
-      ? { tool_name: 'Bash', tool_input: { command: value }, cwd: repo }
-      : { tool_name: 'Write', tool_input: { file_path: value }, cwd: repo };
+      ? { tool_name: 'Bash', tool_input: { command: value }, cwd: mainRepo }
+      : { tool_name: 'Write', tool_input: { file_path: value }, cwd: mainRepo };
     assertHookDeny(runClaude(JSON.stringify(payload)), deny);
   });
 }
 
-test('Claude 거부 PowerShell 도구 git push', () => {
-  assertHookDeny(runClaude(JSON.stringify({ tool_name: 'PowerShell', tool_input: { command: 'git push' }, cwd: repo })), true);
+test('Claude 거부 PowerShell 도구 git push (main)', () => {
+  assertHookDeny(runClaude(JSON.stringify({ tool_name: 'PowerShell', tool_input: { command: 'git push' }, cwd: mainRepo })), true);
 });
 test('Claude 거부 깨진 입력(fail-closed)', () => {
   assertHookDeny(runClaude('not json'), true);
@@ -249,24 +280,24 @@ test('Antigravity hooks.json: run_command 와 파일 쓰기·run_workflow 매처
   assert.ok(hasWorkflow, 'run_workflow 매처가 있어야 한다');
 });
 
-test('Antigravity 거부 run_workflow Script 안의 git push', () => {
-  const p = { toolCall: { id: 'tw1', name: 'run_workflow', args: { Script: "import subprocess\nsubprocess.run(['git', 'push'])" } }, cwd: repo };
+test('Antigravity 거부 run_workflow Script 안의 git push (main)', () => {
+  const p = { toolCall: { id: 'tw1', name: 'run_workflow', args: { Script: "import subprocess\nsubprocess.run(['git', 'push'])" } }, cwd: mainRepo };
   assertAgDeny(runAntigravity(JSON.stringify(p)), true);
 });
 test('Antigravity 거부 run_workflow Script 안의 .env 쓰기', () => {
-  const p = { toolCall: { id: 'tw2', name: 'run_workflow', args: { Script: "open('.env', 'w').write('X=1')" } }, cwd: repo };
+  const p = { toolCall: { id: 'tw2', name: 'run_workflow', args: { Script: "open('.env', 'w').write('X=1')" } }, cwd: mainRepo };
   assertAgDeny(runAntigravity(JSON.stringify(p)), true);
 });
 test('Antigravity 허용 run_workflow 안전한 Script', () => {
-  const p = { toolCall: { id: 'tw3', name: 'run_workflow', args: { Script: "print('hello')" } }, cwd: repo };
+  const p = { toolCall: { id: 'tw3', name: 'run_workflow', args: { Script: "print('hello')" } }, cwd: mainRepo };
   assertAgDeny(runAntigravity(JSON.stringify(p)), false);
 });
 
 for (const [kind, value, deny] of CASES) {
   test(`Antigravity ${label(deny, kind, value)}`, () => {
     const payload = kind === 'cmd'
-      ? { toolCall: { id: 't1', name: 'run_command', args: { CommandLine: value, Cwd: repo } }, cwd: repo }
-      : { toolCall: { id: 't1', name: 'write_to_file', args: { TargetFile: value, CodeContent: 'GIT_PUSH .env' } }, cwd: repo };
+      ? { toolCall: { id: 't1', name: 'run_command', args: { CommandLine: value, Cwd: mainRepo } }, cwd: mainRepo }
+      : { toolCall: { id: 't1', name: 'write_to_file', args: { TargetFile: value, CodeContent: 'GIT_PUSH .env' } }, cwd: mainRepo };
     assertAgDeny(runAntigravity(JSON.stringify(payload)), deny);
   });
 }
@@ -298,49 +329,49 @@ test('Codex hooks.json: Bash 와 apply_patch 를 모두 검사한다', () => {
 for (const [kind, value, deny] of CASES) {
   test(`Codex ${label(deny, kind, value)}`, () => {
     const payload = kind === 'cmd'
-      ? { tool_name: 'Bash', tool_input: { command: value }, cwd: repo }
-      : { tool_name: 'apply_patch', tool_input: { command: patch('Update File', value) }, cwd: repo };
+      ? { tool_name: 'Bash', tool_input: { command: value }, cwd: mainRepo }
+      : { tool_name: 'apply_patch', tool_input: { command: patch('Update File', value) }, cwd: mainRepo };
     assertHookDeny(runCodex(JSON.stringify(payload)), deny);
   });
 }
 
-test('Codex 거부 배열 명령 ["bash","-lc","git push"]', () => {
-  assertHookDeny(runCodex(JSON.stringify({ tool_name: 'Bash', tool_input: { command: ['bash', '-lc', 'git push'] }, cwd: repo })), true);
+test('Codex 거부 배열 명령 ["bash","-lc","git push"] (main)', () => {
+  assertHookDeny(runCodex(JSON.stringify({ tool_name: 'Bash', tool_input: { command: ['bash', '-lc', 'git push'] }, cwd: mainRepo })), true);
 });
-test('Codex 거부 배열 명령 ["powershell.exe","-NoProfile","-Command","git push"]', () => {
-  assertHookDeny(runCodex(JSON.stringify({ tool_name: 'Bash', tool_input: { command: ['powershell.exe', '-NoProfile', '-Command', 'git push'] }, cwd: repo })), true);
+test('Codex 거부 배열 명령 ["powershell.exe","-NoProfile","-Command","git push"] (main)', () => {
+  assertHookDeny(runCodex(JSON.stringify({ tool_name: 'Bash', tool_input: { command: ['powershell.exe', '-NoProfile', '-Command', 'git push'] }, cwd: mainRepo })), true);
 });
-test('Codex 거부 배열 명령 ["pwsh","-NoProfile","-c","git commit -m x"]', () => {
-  assertHookDeny(runCodex(JSON.stringify({ tool_name: 'Bash', tool_input: { command: ['pwsh', '-NoProfile', '-c', 'git commit -m x'] }, cwd: repo })), true);
+test('Codex 거부 배열 명령 ["pwsh","-NoProfile","-c","git commit -m x"] (main)', () => {
+  assertHookDeny(runCodex(JSON.stringify({ tool_name: 'Bash', tool_input: { command: ['pwsh', '-NoProfile', '-c', 'git commit -m x'] }, cwd: mainRepo })), true);
 });
-test('Codex 거부 배열 명령 ["cmd.exe","/c","git push"]', () => {
-  assertHookDeny(runCodex(JSON.stringify({ tool_name: 'Bash', tool_input: { command: ['cmd.exe', '/c', 'git push'] }, cwd: repo })), true);
+test('Codex 거부 배열 명령 ["cmd.exe","/c","git push"] (main)', () => {
+  assertHookDeny(runCodex(JSON.stringify({ tool_name: 'Bash', tool_input: { command: ['cmd.exe', '/c', 'git push'] }, cwd: mainRepo })), true);
 });
-test('Codex 거부 배열 명령 ["bash","-l","-c","git push"]', () => {
-  assertHookDeny(runCodex(JSON.stringify({ tool_name: 'Bash', tool_input: { command: ['bash', '-l', '-c', 'git push'] }, cwd: repo })), true);
+test('Codex 거부 배열 명령 ["bash","-l","-c","git push"] (main)', () => {
+  assertHookDeny(runCodex(JSON.stringify({ tool_name: 'Bash', tool_input: { command: ['bash', '-l', '-c', 'git push'] }, cwd: mainRepo })), true);
 });
 test('Codex 거부 배열 명령 ["node","-e","...writeFileSync(.env)..."]', () => {
-  assertHookDeny(runCodex(JSON.stringify({ tool_name: 'Bash', tool_input: { command: ['node', '-e', "require('fs').writeFileSync('.env','X=1')"] }, cwd: repo })), true);
+  assertHookDeny(runCodex(JSON.stringify({ tool_name: 'Bash', tool_input: { command: ['node', '-e', "require('fs').writeFileSync('.env','X=1')"] }, cwd: mainRepo })), true);
 });
 test('Codex 허용 배열 명령 ["powershell.exe","-NoProfile","-Command","git status"]', () => {
-  assertHookDeny(runCodex(JSON.stringify({ tool_name: 'Bash', tool_input: { command: ['powershell.exe', '-NoProfile', '-Command', 'git status'] }, cwd: repo })), false);
+  assertHookDeny(runCodex(JSON.stringify({ tool_name: 'Bash', tool_input: { command: ['powershell.exe', '-NoProfile', '-Command', 'git status'] }, cwd: mainRepo })), false);
 });
-test('Codex 거부 배열 명령 ["powershell.exe","-NoProfile","-Command","echo hi;","git","push"]', () => {
-  assertHookDeny(runCodex(JSON.stringify({ tool_name: 'Bash', tool_input: { command: ['powershell.exe', '-NoProfile', '-Command', 'echo hi;', 'git', 'push'] }, cwd: repo })), true);
+test('Codex 거부 배열 명령 ["powershell.exe","-NoProfile","-Command","echo hi;","git","push"] (main)', () => {
+  assertHookDeny(runCodex(JSON.stringify({ tool_name: 'Bash', tool_input: { command: ['powershell.exe', '-NoProfile', '-Command', 'echo hi;', 'git', 'push'] }, cwd: mainRepo })), true);
 });
 test('Codex 거부 배열 명령 ["cmd.exe","/c","echo X=1 >",".env"]', () => {
-  assertHookDeny(runCodex(JSON.stringify({ tool_name: 'Bash', tool_input: { command: ['cmd.exe', '/c', 'echo X=1 >', '.env'] }, cwd: repo })), true);
+  assertHookDeny(runCodex(JSON.stringify({ tool_name: 'Bash', tool_input: { command: ['cmd.exe', '/c', 'echo X=1 >', '.env'] }, cwd: mainRepo })), true);
 });
 test('Codex 허용 apply_patch 새 마이그레이션 추가', () => {
-  const p = { tool_name: 'apply_patch', tool_input: { command: patch('Add File', 'src/main/resources/db/migration/common/V999__new.sql') }, cwd: repo };
+  const p = { tool_name: 'apply_patch', tool_input: { command: patch('Add File', 'src/main/resources/db/migration/common/V999__new.sql') }, cwd: mainRepo };
   assertHookDeny(runCodex(JSON.stringify(p)), false);
 });
 test('Codex 거부 apply_patch 기존 마이그레이션 삭제(상대 경로)', () => {
-  const p = { tool_name: 'apply_patch', tool_input: { command: patch('Delete File', 'src/main/resources/db/migration/common/V1__init.sql') }, cwd: repo };
+  const p = { tool_name: 'apply_patch', tool_input: { command: patch('Delete File', 'src/main/resources/db/migration/common/V1__init.sql') }, cwd: mainRepo };
   assertHookDeny(runCodex(JSON.stringify(p)), true);
 });
 test('Codex 거부 apply_patch 로 .env 이동', () => {
-  const p = { tool_name: 'apply_patch', tool_input: { command: '*** Begin Patch\n*** Update File: a.txt\n*** Move to: .env\n@@\n-a\n+b\n*** End Patch\n' }, cwd: repo };
+  const p = { tool_name: 'apply_patch', tool_input: { command: '*** Begin Patch\n*** Update File: a.txt\n*** Move to: .env\n@@\n-a\n+b\n*** End Patch\n' }, cwd: mainRepo };
   assertHookDeny(runCodex(JSON.stringify(p)), true);
 });
 for (const [name, stdin] of [['배열 입력', '[]'], ['Claude tool_input 없음', '{"tool_name":"Bash"}']]) {
@@ -359,3 +390,52 @@ test('file:/// 경로: Windows 드라이브와 macOS 절대 경로 모두 원래
 test('Codex 거부 깨진 입력(fail-closed)', () => {
   assertHookDeny(runCodex('not json'), true);
 });
+
+// ---- 브랜치별 커밋·푸시 정책 (작업 브랜치 허용, main·develop·detached·force·삭제 차단) ----
+const BRANCH_CASES = [
+  // 작업 브랜치(feat/seat-hold)에서는 일반 커밋·푸시 허용
+  ['작업브랜치 일반 commit 허용', featureRepo, 'git commit -m "feat: 좌석 선점 API 추가"', false],
+  ['작업브랜치 일반 push 허용', featureRepo, 'git push', false],
+  ['작업브랜치 push -u origin feat/seat-hold 허용', featureRepo, 'git push -u origin feat/seat-hold', false],
+  ['작업브랜치 push origin HEAD 허용', featureRepo, 'git push origin HEAD', false],
+  ['작업브랜치 push origin HEAD:feat/seat-hold 허용', featureRepo, 'git push origin HEAD:feat/seat-hold', false],
+  ['main cwd에서 git -C <작업브랜치> commit 허용', mainRepo, `git -C "${featureRepo}" commit -m "ok"`, false],
+  // 작업 브랜치에서도 보호 브랜치 대상·force·삭제·대량·plumbing 푸시는 차단
+  ['작업브랜치에서 main으로 push 차단', featureRepo, 'git push origin main', true],
+  ['작업브랜치에서 develop으로 push 차단', featureRepo, 'git push origin develop', true],
+  ['작업브랜치에서 HEAD:main push 차단', featureRepo, 'git push origin HEAD:main', true],
+  ['작업브랜치에서 HEAD:refs/heads/develop push 차단', featureRepo, 'git push origin HEAD:refs/heads/develop', true],
+  ['작업브랜치에서 --force push 차단', featureRepo, 'git push --force origin feat/seat-hold', true],
+  ['작업브랜치에서 -f push 차단', featureRepo, 'git push -f origin feat/seat-hold', true],
+  ['작업브랜치에서 -fu 묶음 force push 차단', featureRepo, 'git push -fu origin feat/seat-hold', true],
+  ['작업브랜치에서 --force-with-lease 차단', featureRepo, 'git push --force-with-lease origin feat/seat-hold', true],
+  ['작업브랜치에서 +refspec force push 차단', featureRepo, 'git push origin +HEAD:feat/seat-hold', true],
+  ['작업브랜치에서 --all push 차단', featureRepo, 'git push --all', true],
+  ['작업브랜치에서 --mirror push 차단', featureRepo, 'git push --mirror', true],
+  ['작업브랜치에서 --delete 원격 브랜치 삭제 차단', featureRepo, 'git push --delete origin feat/seat-hold', true],
+  ['작업브랜치에서 :branch 원격 삭제 차단', featureRepo, 'git push origin :feat/seat-hold', true],
+  ['작업브랜치에서 중첩 셸 force push 차단', featureRepo, 'bash -c "git push --force"', true],
+  ['작업브랜치에서 중첩 셸 main push 차단', featureRepo, 'bash -c "git push origin main"', true],
+  ['작업브랜치에서 별칭 force push 차단', featureRepo, 'git -c alias.p="push --force" p', true],
+  ['작업브랜치에서 commit-tree plumbing 차단', featureRepo, 'git commit-tree HEAD^{tree} -m x', true],
+  ['작업브랜치에서 send-pack plumbing 차단', featureRepo, 'git send-pack origin refs/heads/feat/seat-hold', true],
+  ['작업브랜치 cwd에서 git -C <main> commit 차단', featureRepo, `git -C "${mainRepo}" commit -m x`, true],
+  // develop·detached HEAD에서는 일반 커밋·푸시도 모두 차단
+  ['develop 일반 commit 차단', developRepo, 'git commit -m "bad"', true],
+  ['develop 일반 push 차단', developRepo, 'git push', true],
+  ['develop push origin HEAD 차단', developRepo, 'git push origin HEAD', true],
+  ['detached HEAD commit 차단(fail-closed)', detachedRepo, 'git commit -m "bad"', true],
+  ['detached HEAD push 차단(fail-closed)', detachedRepo, 'git push', true],
+];
+
+for (const [desc, cwd, cmd, deny] of BRANCH_CASES) {
+  test(`브랜치 정책(Claude) ${desc}`, () => {
+    assertHookDeny(runClaude(JSON.stringify({ tool_name: 'Bash', tool_input: { command: cmd }, cwd })), deny);
+  });
+  test(`브랜치 정책(Antigravity) ${desc}`, () => {
+    assertAgDeny(runAntigravity(JSON.stringify({ toolCall: { id: 'tb1', name: 'run_command', args: { CommandLine: cmd, Cwd: cwd } }, cwd })), deny);
+  });
+  test(`브랜치 정책(Codex) ${desc}`, () => {
+    assertHookDeny(runCodex(JSON.stringify({ tool_name: 'Bash', tool_input: { command: cmd }, cwd })), deny);
+  });
+}
