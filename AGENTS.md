@@ -26,10 +26,10 @@
 
 - 목표 구조는 헥사고날이다. 호출 흐름: Controller → Request/Command → UseCase → Service → Domain → Port/Adapter → Repository/JPA
 - 패키지 이름은 usecase / repository 스타일을 쓴다. port/in, port/out 은 쓰지 않는다.
-- 전환기 공존: 새 도메인은 헥사고날로 만든다. 기존 MVC 코드(domain/classroom, domain/user 등)는 작업에 필요한 부분만 고치고 구조는 유지한다.
+- 새 도메인은 헥사고날로 만든다. 레거시 MVC 도메인 코드(classroom·user·jwt 등)는 ERD v3 전환 때 모두 지웠고, 남은 기존 MVC 코드(domain/global)는 작업에 필요한 부분만 고치고 구조는 유지한다.
 - 새 코드가 기존 MVC 코드를 쓸 때는 인터페이스를 거친다.
 - 헥사고날 전환은 refactor/{domain}/... 브랜치에서 계획 승인을 받은 뒤에만 한다.
-- 레거시 vs v3: 현재 ADMIN/USER/GUEST 역할과 네이버 OAuth2는 레거시다. 신규·리팩토링 코드는 ERD v3(SUPER_ADMIN/ACADEMY_ADMIN/STUDENT, 자체 로그인, academy_id 멀티테넌트)를 따른다.
+- 레거시 vs v3: ADMIN/USER/GUEST 역할과 네이버 OAuth2는 레거시라 지웠다. 되살리지 않는다. 모든 코드는 ERD v3(SUPER_ADMIN/ACADEMY_ADMIN/STUDENT, 자체 로그인, academy_id 멀티테넌트)를 따른다.
 - 객체 변환은 MapStruct를 쓴다. 의존성 추가는 아래 승인 영역이다.
 
 ## 차단과 승인
@@ -59,7 +59,7 @@
 ## 완료 기준
 
 - 테스트가 통과해야 "완료"다. 명령: ./gradlew test (Windows PowerShell: .\gradlew.bat test)
-- 로컬 MySQL 미기동 등으로 못 돌리면 "미실행"으로 보고한다. 통과로 치지 않는다.
+- 테스트는 Testcontainers로 MySQL·Redis를 띄우므로 Docker가 켜져 있어야 한다. Docker 미기동 등으로 못 돌리면 "미실행"으로 보고한다. 통과로 치지 않는다.
 - 실패하면 최대 3회까지 고쳐 다시 돌린다. 그래도 실패하면 멈추고 원인을 보고한다.
 
 ## 답변·커밋 형식
@@ -83,8 +83,8 @@
 |---|---|
 | 서비스 단위 테스트 | 기능마다 1개 이상 필수. 포트는 mock, Spring 없이. 시간 규칙은 고정 Clock 사용 |
 | @WebMvcTest | API 계약을 새로 만들거나 바꿀 때만 |
-| 리포지토리 테스트(MySQL) | 직접 쓴 쿼리·락이 있을 때만 |
-| 통합 테스트 @SpringBootTest | 핵심 시나리오만, 팀 상한 10개. 컨텍스트를 공유하고 느려지면 @Tag("slow") 로 분리 |
+| 리포지토리 테스트(Testcontainers MySQL 8.0) | 직접 쓴 쿼리·락이 있을 때만. H2로 대신하지 않는다 |
+| 통합 테스트 @SpringBootTest | 핵심 시나리오만, 팀 상한 10개. `support/IntegrationTestSupport`를 상속해 컨테이너와 컨텍스트를 공유하고 느려지면 @Tag("slow") 로 분리 |
 
 핵심 통합 시나리오:
 1. 같은 좌석 동시 예약·변경 → 1명만 성공, 실패자는 기존 좌석 유지
@@ -101,7 +101,7 @@
 
 ## CI
 
-- GitHub Actions가 develop·main 대상 PR에서 돈다. mysql:8.0 서비스 컨테이너로 ./gradlew build 를 실행한다.
+- GitHub Actions가 develop·main 대상 PR에서 돈다. 러너의 Docker에서 Testcontainers(MySQL 8.0·Redis)로 ./gradlew build 를 실행한다.
 - 이미 있는 마이그레이션 V*.sql 이 수정·삭제되면 CI가 실패한다. 새 V 파일 추가는 통과한다.
 - 로컬에서 ./gradlew test 가 통과해도 CI 통과 전에는 머지하지 않는다.
 

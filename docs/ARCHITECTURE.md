@@ -3,6 +3,7 @@
 > 이 문서는 **헥사고날 아키텍처 리팩토링 착수 전**, v2 초기 시점의 현재 구조를 기록한 스냅샷입니다.
 > [graphify](https://github.com/graphify-labs/graphify)로 코드베이스를 분석해서 정리했습니다.
 > 인터랙티브로 직접 탐색하고 싶으면 `graphify-out/graph.html`을 브라우저로 열어보세요(설치 없이 바로 열림).
+> 2026-12 ERD v3 전환으로 아래의 레거시 코드(`classroom`·`user`·`jwt`·`filter`·`handler`·`util`, 네이버 OAuth2)는 지워졌습니다. 현재 구조가 아니라 과거 기록으로 읽어 주세요.
 
 ## 한눈에 보기
 - Spring Boot 4.0 / Java 21, MySQL(Flyway), Spring Security + JWT + 네이버 OAuth2
