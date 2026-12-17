@@ -1,0 +1,13 @@
+package deachanPJ.deachan.domain.user.infrastructure.persistence;
+
+import deachanPJ.deachan.global.security.Role;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+import java.util.Optional;
+
+public interface SpringDataUserRepository extends JpaRepository<UserJpaEntity, Long> {
+
+    Optional<UserJpaEntity> findByLoginId(String loginId);
+
+    boolean existsByRole(Role role);
+}

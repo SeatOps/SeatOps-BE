@@ -1,0 +1,41 @@
+package deachanPJ.deachan.domain.user.infrastructure.persistence;
+
+import deachanPJ.deachan.domain.user.domain.model.User;
+import deachanPJ.deachan.domain.user.domain.repository.UserRepository;
+import deachanPJ.deachan.global.security.Role;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Repository;
+
+import java.util.Optional;
+
+@Repository
+@RequiredArgsConstructor
+public class UserRepositoryAdapter implements UserRepository {
+
+    private final SpringDataUserRepository springDataUserRepository;
+    private final UserPersistenceMapper userPersistenceMapper;
+
+    @Override
+    public Optional<User> findByLoginId(String loginId) {
+        return springDataUserRepository.findByLoginId(loginId).map(userPersistenceMapper::toDomain);
+    }
+
+    @Override
+    public Optional<User> findById(Long userId) {
+        return springDataUserRepository.findById(userId).map(userPersistenceMapper::toDomain);
+    }
+
+    @Override
+    public boolean existsSuperAdmin() {
+        return springDataUserRepository.existsByRole(Role.SUPER_ADMIN);
+    }
+
+    /** 지금은 새 계정 저장만 쓴다. 수정은 회원 관리 작업에서 더한다. */
+    @Override
+    public User save(User user) {
+        if (user.getId() != null) {
+            throw new UnsupportedOperationException("기존 계정 수정은 아직 지원하지 않습니다");
+        }
+        return userPersistenceMapper.toDomain(springDataUserRepository.save(userPersistenceMapper.toEntity(user)));
+    }
+}

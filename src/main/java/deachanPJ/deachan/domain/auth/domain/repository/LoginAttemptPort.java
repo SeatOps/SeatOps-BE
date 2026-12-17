@@ -1,0 +1,15 @@
+package deachanPJ.deachan.domain.auth.domain.repository;
+
+import deachanPJ.deachan.global.security.NotTenantScoped;
+
+/** 로그인 실패 횟수와 잠금. 저장소를 쓸 수 없으면 ServiceUnavailableException(503)을 던진다. */
+@NotTenantScoped(reason = "로그인 전이라 학원을 모른다. 아이디는 서비스 전체에서 유일하다")
+public interface LoginAttemptPort {
+
+    boolean isLocked(String loginId);
+
+    /** @return 이번 실패로 잠겼으면 true */
+    boolean recordFailure(String loginId);
+
+    void clearFailures(String loginId);
+}

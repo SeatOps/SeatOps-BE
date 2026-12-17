@@ -47,7 +47,8 @@
 
 | 키 | 값 | TTL |
 |---|---|---|
-| `refresh:{userId}:{tokenId}` | 리프레시 토큰 해시 | 14일 (리프레시 토큰 수명) |
+| `refresh:{userId}:{sid}` | 그 기기(세션)의 **현재** 리프레시 토큰 SHA-256. `sid`는 로그인할 때 만들고 재발급해도 그대로다 | 14일 (재발급할 때마다 다시 14일) |
+| `refresh-sessions:{userId}` | 그 사용자의 `sid` 목록(Set). 모든 기기를 끊을 때 쓴다 | 14일 (로그인·재발급할 때마다 다시 14일) |
 | `verify:{purpose}:{email}` | 인증번호 6자리 (purpose: SIGNUP / FIND_LOGIN_ID / PASSWORD_RESET / CHANGE_EMAIL) | 5분. 재발송은 3분 간격(남은 TTL로 판단) |
 | `verify-fail:{purpose}:{email}` | 인증번호 틀린 횟수 (확인 API와 최종 요청이 함께 셈, 5회면 번호 삭제) | 5분 |
 | `verify-daily:{email}` | 오늘 보낸 인증번호 개수 (이메일당 하루 5회) | 다음 날 00:00 |

@@ -1,0 +1,20 @@
+package deachanPJ.deachan.domain.user.domain.repository;
+
+import deachanPJ.deachan.domain.user.domain.model.User;
+import deachanPJ.deachan.global.security.NotTenantScoped;
+
+import java.util.Optional;
+
+public interface UserRepository {
+
+    @NotTenantScoped(reason = "로그인 전이라 학원을 모른다. 아이디는 서비스 전체에서 유일하다")
+    Optional<User> findByLoginId(String loginId);
+
+    @NotTenantScoped(reason = "토큰 재발급. 서명을 확인한 토큰의 본인 ID로만 찾고, 학원은 이 결과에서 얻는다")
+    Optional<User> findById(Long userId);
+
+    @NotTenantScoped(reason = "슈퍼어드민은 학원에 속하지 않는다")
+    boolean existsSuperAdmin();
+
+    User save(User user);
+}

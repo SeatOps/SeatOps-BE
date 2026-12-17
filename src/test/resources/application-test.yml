@@ -10,3 +10,11 @@ spring:
 app:
   jwt:
     secret-key: test-only-jwt-secret-key-0123456789-abcdefghijklmnop
+  auth:
+    cookie-secure: false
+  # 개발자 PC의 환경변수로 슈퍼어드민이 생겨 결과가 달라지지 않게 비워 둔다
+  super-admin:
+    login-id: ""
+    password: ""
+    name: ""
+    email: ""

@@ -46,6 +46,51 @@ class JwtTokenProviderTest {
     }
 
     @Test
+    @DisplayName("발급한 액세스 토큰은 정한 수명 동안만 쓸 수 있고 리프레시 토큰으로는 쓸 수 없다")
+    void issuesAccessToken() {
+        LoginUser admin = new LoginUser(3L, Role.ACADEMY_ADMIN, 7L);
+        LoginUser superAdmin = new LoginUser(1L, Role.SUPER_ADMIN, null);
+        String token = provider.issueAccessToken(admin, Duration.ofHours(1));
+
+        assertThat(provider.parseAccessToken(token)).isEqualTo(admin);
+        assertThat(provider.parseAccessToken(provider.issueAccessToken(superAdmin, Duration.ofHours(1))))
+                .isEqualTo(superAdmin);
+        assertRejected(providerAt(NOW.plus(Duration.ofMinutes(61))), token, TokenFailure.EXPIRED);
+        assertThatThrownBy(() -> provider.parseRefreshToken(token))
+                .isInstanceOfSatisfying(InvalidTokenException.class,
+                        e -> assertThat(e.getFailure()).isEqualTo(TokenFailure.WRONG_TYPE));
+    }
+
+    @Test
+    @DisplayName("리프레시 토큰은 같은 순간에 두 번 발급해도 서로 다르고 액세스 토큰으로는 쓸 수 없다")
+    void issuesRefreshToken() {
+        RefreshTokenClaims claims = new RefreshTokenClaims(3L, "sid-1");
+        String first = provider.issueRefreshToken(claims, Duration.ofDays(14));
+        String second = provider.issueRefreshToken(claims, Duration.ofDays(14));
+
+        assertThat(first).isNotEqualTo(second);
+        assertThat(provider.parseRefreshToken(first)).isEqualTo(claims);
+        assertRejected(provider, first, TokenFailure.WRONG_TYPE);
+        assertThatThrownBy(() -> providerAt(NOW.plus(Duration.ofDays(15))).parseRefreshToken(first))
+                .isInstanceOfSatisfying(InvalidTokenException.class,
+                        e -> assertThat(e.getFailure()).isEqualTo(TokenFailure.EXPIRED));
+    }
+
+    @Test
+    @DisplayName("sid나 만료가 없는 리프레시 토큰은 거부한다")
+    void rejectsIncompleteRefreshToken() {
+        String withoutSession = TOKENS.sign(TOKENS.builder(NOW).subject("3").claim("typ", "refresh"));
+        String withoutExpiration = TOKENS.sign(
+                Jwts.builder().subject("3").claim("typ", "refresh").claim("sid", "sid-1"));
+
+        for (String token : new String[]{withoutSession, withoutExpiration}) {
+            assertThatThrownBy(() -> provider.parseRefreshToken(token))
+                    .isInstanceOfSatisfying(InvalidTokenException.class,
+                            e -> assertThat(e.getFailure()).isEqualTo(TokenFailure.INVALID_CLAIMS));
+        }
+    }
+
+    @Test
     @DisplayName("만료 시각 직전까지는 유효하고 지나면 거부한다")
     void expires() {
         String token = TOKENS.sign(validClaims());
