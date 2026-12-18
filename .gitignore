@@ -52,6 +52,7 @@ docs/*
 !docs/rbac-design.md
 !docs/seat-template-design.md
 !docs/erd-v3-ddl.md
+!docs/api-response-error-design.md
 !docs/tenant-guide.md
 !docs/erd-v3-test/
 !docs/erd-v3-test/**
