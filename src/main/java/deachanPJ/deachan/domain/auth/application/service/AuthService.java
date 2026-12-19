@@ -112,7 +112,7 @@ public class AuthService implements AuthUseCase {
 
     @Override
     public void logout(String refreshToken) {
-        tokenPort.parseRefreshToken(refreshToken).ifPresent(refreshSessionPort::revoke);
+        tokenPort.parseRefreshToken(refreshToken).ifPresent(session -> refreshSessionPort.revoke(session, refreshToken));
     }
 
     /**

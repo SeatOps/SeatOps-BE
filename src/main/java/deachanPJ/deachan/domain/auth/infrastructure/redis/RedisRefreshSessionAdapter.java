@@ -60,7 +60,15 @@ public class RedisRefreshSessionAdapter implements RefreshSessionPort {
             return 1
             """);
 
+    /**
+     * 저장된 해시와 같을 때만 지운다. 세션이 이미 없으면 목록에 남은 sid만 치운다.
+     * KEYS[1]=refresh:{userId}:{sid}, KEYS[2]=refresh-sessions:{userId}, ARGV[1]=sid, ARGV[2]=받은 토큰의 해시.
+     */
     private static final RedisScript<Long> REVOKE = script("""
+            local stored = redis.call('GET', KEYS[1])
+            if stored and stored ~= ARGV[2] then
+                return 0
+            end
             redis.call('SREM', KEYS[2], ARGV[1])
             return redis.call('DEL', KEYS[1])
             """);
@@ -96,8 +104,8 @@ public class RedisRefreshSessionAdapter implements RefreshSessionPort {
     }
 
     @Override
-    public void revoke(RefreshSession session) {
-        execute(REVOKE, keys(session), session.sessionId());
+    public void revoke(RefreshSession session, String presentedToken) {
+        execute(REVOKE, keys(session), session.sessionId(), sha256(presentedToken));
     }
 
     @Override

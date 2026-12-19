@@ -52,6 +52,7 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 @ExtendWith({MockitoExtension.class, OutputCaptureExtension.class})
 class AuthServiceTest {
@@ -268,9 +269,11 @@ class AuthServiceTest {
 
         service.logout("old");
         service.logout("broken");
+        service.logout(null);
+        service.logout("");
 
-        verify(refreshSessionPort).revoke(SESSION);
-        verify(refreshSessionPort, never()).revokeAll(any());
+        verify(refreshSessionPort).revoke(SESSION, "old");
+        verifyNoMoreInteractions(refreshSessionPort);
     }
 
     private void givenUser(Role role, UserStatus status, SuspendedReason reason) {

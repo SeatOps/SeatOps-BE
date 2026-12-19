@@ -134,13 +134,44 @@ class RedisAuthAdapterTest {
             sessions.replace(session, "token-a");
         }
 
-        sessions.revoke(PHONE);
+        sessions.revoke(PHONE, "token-a");
         assertThat(sessions.rotate(PHONE, "token-a", "token-b")).isEqualTo(RotationResult.SESSION_MISSING);
         assertThat(redis.opsForSet().members("refresh-sessions:72")).containsExactly("laptop");
 
         sessions.revokeAll(List.of());
         sessions.revokeAll(List.of(72L, 73L, 99L));
         assertThat(redis.keys("refresh*")).containsExactlyInAnyOrder("refresh:74:phone", "refresh-sessions:74");
+    }
+
+    @Test
+    @DisplayName("이미 회전된 옛 토큰으로 로그아웃해도 현재 세션과 다른 기기는 그대로다")
+    void staleTokenLogoutKeepsSession() {
+        sessions.replace(PHONE, "token-a");
+        sessions.replace(LAPTOP, "laptop-a");
+        sessions.replace(OTHER_USER, "other-a");
+        sessions.rotate(PHONE, "token-a", "token-b");
+
+        sessions.revoke(PHONE, "token-a");
+
+        assertThat(redis.opsForSet().members("refresh-sessions:72")).containsExactlyInAnyOrder("phone", "laptop");
+        assertThat(sessions.rotate(PHONE, "token-b", "token-c")).isEqualTo(RotationResult.ROTATED);
+        assertThat(sessions.rotate(LAPTOP, "laptop-a", "laptop-b")).isEqualTo(RotationResult.ROTATED);
+        assertThat(sessions.rotate(OTHER_USER, "other-a", "other-b")).isEqualTo(RotationResult.ROTATED);
+    }
+
+    @Test
+    @DisplayName("만료된 세션의 토큰으로 로그아웃하면 목록에 남은 sid만 치운다")
+    void expiredSessionLogoutCleansIndex() {
+        sessions.replace(PHONE, "token-a");
+        sessions.replace(LAPTOP, "laptop-a");
+        sessions.replace(OTHER_USER, "other-a");
+        redis.delete("refresh:72:phone");
+
+        sessions.revoke(PHONE, "token-a");
+
+        assertThat(redis.opsForSet().members("refresh-sessions:72")).containsExactly("laptop");
+        assertThat(sessions.rotate(LAPTOP, "laptop-a", "laptop-b")).isEqualTo(RotationResult.ROTATED);
+        assertThat(sessions.rotate(OTHER_USER, "other-a", "other-b")).isEqualTo(RotationResult.ROTATED);
     }
 
     @Test
