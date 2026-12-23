@@ -1,5 +1,7 @@
 server:
   port: 8080
+  # 앞단 Caddy가 넘긴 X-Forwarded-For로 실제 접속 IP를 쓴다. 톰캣은 내부망(도커) 프록시가 보낸 값만 믿는다
+  forward-headers-strategy: native
 
 spring:
   main:
@@ -10,8 +12,11 @@ spring:
     username: ${PROD_DB_USERNAME}
     password: ${PROD_DB_PASSWORD}
     hikari:
-      maximum-pool-size: 20
-      minimum-idle: 20
+      # 2 vCPU에 앱·DB가 같이 돈다. 10으로 시작하고 부하테스트로 늘린다
+      maximum-pool-size: 10
+      minimum-idle: 10
+      # 몰릴 때 30초 매달리지 않고 빨리 실패시킨다
+      connection-timeout: 3000
   jpa:
     hibernate:
       ddl-auto: validate
