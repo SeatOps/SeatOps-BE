@@ -9,7 +9,7 @@ services:
       MYSQL_PASSWORD: ${DOCKER_DB_PASSWORD}
       MYSQL_ROOT_PASSWORD: ${DOCKER_DB_ROOT_PASSWORD}
     ports:
-      - "${DOCKER_DB_PORT}:3306"
+      - "127.0.0.1:${DOCKER_DB_PORT}:3306"
     volumes:
       - seatops-mysql-data:/var/lib/mysql
     command:
