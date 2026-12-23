@@ -25,13 +25,24 @@ current="$(grep -oE 'app-(blue|green)' "$UPSTREAM" 2>/dev/null | head -n1 | sed 
 if [ "$current" = "blue" ]; then next=green; else next=blue; fi
 echo "배포: ${APP_IMAGE} (${current:-없음} → ${next})"
 
-# 전환을 마치기 전에 스크립트가 어떤 이유로든 끝나면(실패, SSH 끊김) 새 색을 멈춘다
+# 전환을 마치기 전에 스크립트가 끝나면(실패, SSH 끊김) 라우팅을 되돌리고 새 색을 멈춘다
+rm -f "${UPSTREAM}.bak"
 switched=false
 cleanup() {
-  if [ "$switched" != true ]; then
-    echo "배포 실패. app-${next} 를 멈춥니다. 기존 ${current:-없음} 는 그대로입니다." >&2
-    docker compose stop "app-${next}" >/dev/null 2>&1 || true
+  [ "$switched" = true ] && return
+  # SSH가 끊기면 출력이 실패하므로, 그래도 아래 복원은 끝까지 돌게 한다
+  set +e
+  trap '' PIPE
+  echo "배포 실패. 기존 ${current:-없음} 를 유지합니다." >&2
+  # .bak 이 있으면 전환 도중이다. 되돌리지 못하면 새 색이 요청을 받고 있을 수 있어 멈추지 않는다
+  if [ -f "${UPSTREAM}.bak" ]; then
+    mv -f "${UPSTREAM}.bak" "$UPSTREAM"
+    if ! docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile >/dev/null 2>&1; then
+      echo "Caddy 복원 실패. app-${next} 를 멈추지 않습니다. 직접 확인하세요." >&2
+      return
+    fi
   fi
+  docker compose stop "app-${next}" >/dev/null 2>&1
 }
 trap cleanup EXIT
 
@@ -42,6 +53,8 @@ fi
 
 # MySQL은 누구나 쓸 수 있는 설정 파일을 보안상 무시한다. 복사 과정에서 권한이 넓어져도 적용되게 고정한다
 chmod 644 mysql/conf.d/*.cnf
+# my.cnf 내용만 바뀌면 아래 up 은 MySQL을 재시작하지 않는다. DB가 잠깐 끊기므로 자동으로 하지 않는다.
+# 바꿨으면 배포 후 한가한 시간에 서버에서 직접: cd ~/chackong && docker compose restart mysql
 docker compose up -d --wait mysql redis caddy
 
 # 수동 롤백 때 GHCR에서 못 받아도 서버에 남아 있는 이미지로 진행한다
@@ -66,17 +79,13 @@ if [ "$healthy" != true ]; then
   exit 1
 fi
 
-# 새 설정을 임시 파일로 바꿔 넣고 reload. 실패하면 이전 설정으로 되돌린다
+# 새 설정을 임시 파일로 바꿔 넣고 reload. 실패하면 cleanup이 이전 설정으로 되돌린다
 cp "$UPSTREAM" "${UPSTREAM}.bak"
 echo "reverse_proxy app-${next}:8080" > "${UPSTREAM}.tmp"
 mv -f "${UPSTREAM}.tmp" "$UPSTREAM"
-if ! docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile; then
-  mv -f "${UPSTREAM}.bak" "$UPSTREAM"
-  docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile || true
-  exit 1
-fi
-rm -f "${UPSTREAM}.bak"
+docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile
 switched=true
+rm -f "${UPSTREAM}.bak"
 echo "Caddy가 app-${next} 로 전환됨"
 
 if [ -n "$current" ]; then

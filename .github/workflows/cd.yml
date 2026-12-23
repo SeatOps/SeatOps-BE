@@ -61,7 +61,7 @@ jobs:
                      SUPER_ADMIN_LOGIN_ID SUPER_ADMIN_PASSWORD SUPER_ADMIN_NAME SUPER_ADMIN_EMAIL \
                      CORS_ALLOWED_ORIGINS SITE_ADDRESS; do
             case "${!key}" in
-              *"'"*|*$'\n'*) echo "::error::$key 에 작은따옴표나 줄바꿈이 있습니다"; fail=1 ;;
+              *"'"*|*$'\n'*|*\\) echo "::error::$key 에 작은따옴표나 줄바꿈이 있거나 역슬래시로 끝납니다"; fail=1 ;;
             esac
           done
           exit $fail
