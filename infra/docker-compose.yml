@@ -1,0 +1,109 @@
+# 운영 서버(~/chackong)에서 쓰는 compose. CD가 이 폴더를 서버로 복사하고, 값은 같은 폴더의 .env(CD가 만듦)에서 읽는다.
+# 앱(app-blue/app-green)은 deploy.sh 로만 띄운다.
+name: chackong
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-app: &app
+  # 'docker compose up -d'만 쳐서 blue·green이 같이 뜨지 않게 이름을 집어야만 뜬다
+  profiles: ["app"]
+  image: ${APP_IMAGE:-ghcr.io/seatops/chackong-backend:latest}
+  restart: unless-stopped
+  logging: *logging
+  # graceful 종료(30초)가 끝날 때까지 기다린다. 기본 10초면 처리 중인 요청이 끊긴다
+  stop_grace_period: 40s
+  mem_limit: 1g
+  environment:
+    SPRING_PROFILES_ACTIVE: prod
+    PROD_DB_URL: "jdbc:mysql://mysql:3306/chackong_prod?useSSL=false&characterEncoding=UTF-8&serverTimezone=Asia/Seoul&allowPublicKeyRetrieval=true"
+    PROD_DB_USERNAME: ${PROD_DB_USERNAME}
+    PROD_DB_PASSWORD: ${PROD_DB_PASSWORD}
+    SPRING_DATA_REDIS_HOST: redis
+    JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+    CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS}
+    SUPER_ADMIN_LOGIN_ID: ${SUPER_ADMIN_LOGIN_ID:-}
+    SUPER_ADMIN_PASSWORD: ${SUPER_ADMIN_PASSWORD:-}
+    SUPER_ADMIN_NAME: ${SUPER_ADMIN_NAME:-}
+    SUPER_ADMIN_EMAIL: ${SUPER_ADMIN_EMAIL:-}
+
+services:
+  mysql:
+    image: mysql:8.0
+    restart: unless-stopped
+    logging: *logging
+    mem_limit: 640m
+    # 버퍼 풀을 디스크에 다 쓰고 꺼지게 기다린다. 기본 10초면 강제 종료돼 다음 기동 때 복구가 길어진다
+    stop_grace_period: 30s
+    environment:
+      TZ: Asia/Seoul
+      MYSQL_DATABASE: chackong_prod
+      MYSQL_USER: ${PROD_DB_USERNAME}
+      MYSQL_PASSWORD: ${PROD_DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${PROD_DB_ROOT_PASSWORD}
+    # 이 서버 안에서만 열린다. 개발자는 SSH 터널로 접속한다
+    ports:
+      - "127.0.0.1:3306:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./mysql/conf.d:/etc/mysql/conf.d:ro
+    healthcheck:
+      # 비밀번호 없이 TCP로 ping 한다. mysqladmin ping은 서버가 떠 있으면 인증 실패여도 성공을 돌려준다.
+      # TCP(127.0.0.1)라서 초기화용 임시 서버(소켓 전용)가 아닌 진짜 서버가 떠야 healthy가 된다
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "--silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    logging: *logging
+    mem_limit: 128m
+    # 리프레시 세션이 들어 있어 재시작해도 남게 AOF로 저장하고, 꽉 차도 지우지 않는다.
+    # RDB 스냅샷은 꺼서 fork 메모리 사용을 줄인다(AOF 재작성 여유로 mem_limit을 maxmemory의 2배로 둔다)
+    command: ["redis-server", "--appendonly", "yes", "--save", "", "--maxmemory", "64mb", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    logging: *logging
+    mem_limit: 64m
+    environment:
+      # 비어 있어도 :80 이 들어가게 여기서 기본값을 준다(Caddyfile의 기본값은 빈 문자열을 못 걸러 낸다)
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./caddy:/etc/caddy:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    # 설정을 못 읽어 재시작을 반복하면 deploy.sh의 --wait가 여기서 멈춘다
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:2019/config/"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  app-blue:
+    <<: *app
+
+  app-green:
+    <<: *app
+
+volumes:
+  mysql-data:
+  redis-data:
+  caddy-data:
+  caddy-config:

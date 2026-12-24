@@ -64,6 +64,16 @@ dependencies {
 	implementation 'org.flywaydb:flyway-mysql'
 }
 
+// 실행 가능한 bootJar 하나만 만든다. plain jar가 같이 생기면 Dockerfile의 COPY가 둘을 잡아 실패한다
+tasks.named('jar') {
+	enabled = false
+}
+
+// Dockerfile이 이 이름으로 복사한다. 예전 빌드의 jar가 남아 있어도 헷갈리지 않는다
+tasks.named('bootJar') {
+	archiveFileName = 'app.jar'
+}
+
 tasks.named('test') {
 	useJUnitPlatform()
 	// 윈도우 사용자 폴더 이름이 한글이면 Mockito가 기본 임시 폴더에서 초기화되지 않아 따로 정한다.

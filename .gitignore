@@ -290,3 +290,8 @@ CLAUDE.local.md
 # graphify 산출물 예외 (파일 뒤쪽 *.html 규칙보다 나중에 와야 실제로 적용됨)
 !graphify-out/graph.html
 
+
+### infra ###
+*.pem
+# 서버에서 deploy.sh가 만드는 현재 업스트림
+infra/caddy/upstream.caddy

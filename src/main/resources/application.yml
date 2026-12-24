@@ -19,6 +19,8 @@ spring:
         physical-strategy: org.hibernate.boot.model.naming.PhysicalNamingStrategyStandardImpl
 
 server:
+  # 배포 때 처리 중인 요청을 마치고 끈다(기본 30초 대기)
+  shutdown: graceful
   tomcat:
     threads:
       max: 300
@@ -39,3 +41,10 @@ app:
   cors:
     # 쉼표로 여러 개. prod만 기본값 없이 CORS_ALLOWED_ORIGINS를 반드시 넣는다
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:3000}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        # prometheus는 서버 안의 Alloy만 읽는다. 바깥 /actuator/* 는 Caddy가 막는다
+        include: health,prometheus

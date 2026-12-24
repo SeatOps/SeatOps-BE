@@ -1,0 +1,11 @@
+# SITE_ADDRESS가 비면 compose가 :80(HTTP)을 넣는다. 도메인(예: api.example.com)을 넣으면 Caddy가 HTTPS 인증서를 자동으로 받는다
+{$SITE_ADDRESS} {
+	encode gzip
+
+	# actuator는 서버 내부(Alloy, 배포 스크립트)만 쓴다
+	@actuator path /actuator /actuator/*
+	respond @actuator 403
+
+	# 지금 요청을 받을 앱(blue/green). deploy.sh가 이 파일을 바꾸고 reload 한다. git에는 올리지 않는다
+	import upstream.caddy
+}
