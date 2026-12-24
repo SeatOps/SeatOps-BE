@@ -29,8 +29,10 @@ echo "배포: ${APP_IMAGE} (${current:-없음} → ${next})"
 # .bak 이 남아 있으면 지난 배포가 라우팅을 확정하지 못하고 끝난 것이다.
 # 어느 앱이 요청을 받는지 알 수 없으므로, 사람이 Caddy와 파일을 맞추기 전에는 배포하지 않는다
 if [ -f "${UPSTREAM}.bak" ]; then
-  echo "지난 배포의 라우팅이 확인되지 않아 중단합니다. 서버에서 아래를 실행한 뒤 다시 배포하세요(Caddy가 꺼져 있으면 먼저 docker compose up -d caddy)." >&2
-  echo "  cd ~/chackong && docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile && rm ${UPSTREAM}.bak" >&2
+  echo "지난 배포의 라우팅이 확인되지 않아 중단합니다. 서버에서 복구한 뒤 다시 배포하세요(Caddy가 꺼져 있으면 먼저 docker compose up -d caddy)." >&2
+  echo "  1) cd ~/chackong && cat ${UPSTREAM} ${UPSTREAM}.bak" >&2
+  echo "  2) ${UPSTREAM} 가 비었거나 깨졌으면: cp ${UPSTREAM}.bak ${UPSTREAM}" >&2
+  echo "  3) docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile && rm ${UPSTREAM}.bak" >&2
   exit 1
 fi
 switched=false
@@ -43,7 +45,7 @@ cleanup() {
   # .bak 이 있으면 전환 도중이다. 되돌리지 못하면 새 색이 요청을 받고 있을 수 있어 멈추지 않고,
   # .bak 을 남겨 다음 배포를 막는다
   if [ -f "${UPSTREAM}.bak" ]; then
-    if ! { cp "${UPSTREAM}.bak" "$UPSTREAM" &&
+    if ! { cp "${UPSTREAM}.bak" "${UPSTREAM}.tmp" && mv -f "${UPSTREAM}.tmp" "$UPSTREAM" &&
            docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile >/dev/null 2>&1; }; then
       echo "라우팅 복원 실패. app-${next} 를 멈추지 않습니다. 직접 확인하세요." >&2
       return
