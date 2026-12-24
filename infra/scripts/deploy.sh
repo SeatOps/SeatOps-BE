@@ -26,7 +26,13 @@ if [ "$current" = "blue" ]; then next=green; else next=blue; fi
 echo "배포: ${APP_IMAGE} (${current:-없음} → ${next})"
 
 # 전환을 마치기 전에 스크립트가 끝나면(실패, SSH 끊김) 라우팅을 되돌리고 새 색을 멈춘다
-rm -f "${UPSTREAM}.bak"
+# .bak 이 남아 있으면 지난 배포가 라우팅을 확정하지 못하고 끝난 것이다.
+# 어느 앱이 요청을 받는지 알 수 없으므로, 사람이 Caddy와 파일을 맞추기 전에는 배포하지 않는다
+if [ -f "${UPSTREAM}.bak" ]; then
+  echo "지난 배포의 라우팅이 확인되지 않아 중단합니다. 서버에서 아래를 실행한 뒤 다시 배포하세요(Caddy가 꺼져 있으면 먼저 docker compose up -d caddy)." >&2
+  echo "  cd ~/chackong && docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile && rm ${UPSTREAM}.bak" >&2
+  exit 1
+fi
 switched=false
 cleanup() {
   [ "$switched" = true ] && return
@@ -34,13 +40,15 @@ cleanup() {
   set +e
   trap '' PIPE
   echo "배포 실패. 기존 ${current:-없음} 를 유지합니다." >&2
-  # .bak 이 있으면 전환 도중이다. 되돌리지 못하면 새 색이 요청을 받고 있을 수 있어 멈추지 않는다
+  # .bak 이 있으면 전환 도중이다. 되돌리지 못하면 새 색이 요청을 받고 있을 수 있어 멈추지 않고,
+  # .bak 을 남겨 다음 배포를 막는다
   if [ -f "${UPSTREAM}.bak" ]; then
-    mv -f "${UPSTREAM}.bak" "$UPSTREAM"
-    if ! docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile >/dev/null 2>&1; then
-      echo "Caddy 복원 실패. app-${next} 를 멈추지 않습니다. 직접 확인하세요." >&2
+    if ! { cp "${UPSTREAM}.bak" "$UPSTREAM" &&
+           docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile >/dev/null 2>&1; }; then
+      echo "라우팅 복원 실패. app-${next} 를 멈추지 않습니다. 직접 확인하세요." >&2
       return
     fi
+    rm -f "${UPSTREAM}.bak"
   fi
   docker compose stop "app-${next}" >/dev/null 2>&1
 }
@@ -80,7 +88,9 @@ if [ "$healthy" != true ]; then
 fi
 
 # 새 설정을 임시 파일로 바꿔 넣고 reload. 실패하면 cleanup이 이전 설정으로 되돌린다
-cp "$UPSTREAM" "${UPSTREAM}.bak"
+# 반쯤 쓰인 .bak 으로 복원하지 않게 다 쓴 뒤 이름을 바꾼다
+cp "$UPSTREAM" "${UPSTREAM}.bak.tmp"
+mv -f "${UPSTREAM}.bak.tmp" "${UPSTREAM}.bak"
 echo "reverse_proxy app-${next}:8080" > "${UPSTREAM}.tmp"
 mv -f "${UPSTREAM}.tmp" "$UPSTREAM"
 docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile
