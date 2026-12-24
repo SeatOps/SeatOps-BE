@@ -31,6 +31,7 @@
 - 헥사고날 전환은 refactor/{domain}/... 브랜치에서 계획 승인을 받은 뒤에만 한다.
 - 레거시 vs v3: ADMIN/USER/GUEST 역할과 네이버 OAuth2는 레거시라 지웠다. 되살리지 않는다. 모든 코드는 ERD v3(SUPER_ADMIN/ACADEMY_ADMIN/STUDENT, 자체 로그인, academy_id 멀티테넌트)를 따른다.
 - 객체 변환은 MapStruct를 쓴다. 의존성 추가는 아래 승인 영역이다.
+- 테이블은 Flyway로 관리하고(변경은 새 V 파일), JPA Entity는 미리 만들지 않고 그 도메인을 구현할 때 만든다. 새 V 번호는 팀과 상의해 겹치지 않게 하고, 블루그린 배포 중 옛 앱이 쓰는 컬럼은 지우거나 이름을 바꾸지 않는다.
 
 ## 차단과 승인
 
