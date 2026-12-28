@@ -22,6 +22,7 @@ public class AcademyJpaEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Column(name = "academy_id")
     private Long id;
 
     @Column(name = "name", nullable = false)

@@ -12,7 +12,7 @@ public interface UserPersistenceMapper {
     default User toDomain(UserJpaEntity entity) {
         return User.reconstruct(
                 entity.getId(), entity.getAcademyId(), entity.getRole(), entity.getStatus(),
-                entity.getSuspendedReason(), entity.getLoginId(), entity.getPasswordHash(),
+                entity.getSuspendedReason(), entity.getUsername(), entity.getPassword(),
                 entity.getName(), entity.getEmail());
     }
 }

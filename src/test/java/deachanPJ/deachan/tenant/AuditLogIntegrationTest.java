@@ -130,6 +130,6 @@ class AuditLogIntegrationTest extends IntegrationTestSupport {
     }
 
     private List<Long> classroomIds(String name) {
-        return jdbcTemplate.queryForList("SELECT id FROM classroom WHERE name = ?", Long.class, name);
+        return jdbcTemplate.queryForList("SELECT classroom_id FROM classroom WHERE name = ?", Long.class, name);
     }
 }

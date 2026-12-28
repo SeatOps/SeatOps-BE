@@ -22,6 +22,7 @@ public class AuditLogJpaEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Column(name = "audit_log_id")
     private Long id;
 
     @Column(name = "academy_id")

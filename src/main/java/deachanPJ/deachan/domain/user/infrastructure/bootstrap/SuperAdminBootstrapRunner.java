@@ -16,12 +16,12 @@ public class SuperAdminBootstrapRunner implements ApplicationRunner {
 
     public SuperAdminBootstrapRunner(
             SuperAdminBootstrapUseCase bootstrapUseCase,
-            @Value("${app.super-admin.login-id}") String loginId,
+            @Value("${app.super-admin.login-id}") String username,
             @Value("${app.super-admin.password}") String password,
             @Value("${app.super-admin.name}") String name,
             @Value("${app.super-admin.email}") String email) {
         this.bootstrapUseCase = bootstrapUseCase;
-        this.command = new CreateFirstSuperAdminCommand(loginId, password, name, email);
+        this.command = new CreateFirstSuperAdminCommand(username, password, name, email);
     }
 
     @Override

@@ -17,19 +17,19 @@ public class User {
     private final UserStatus status;
     /** 정지일 때만 값이 있다 */
     private final SuspendedReason suspendedReason;
-    private final String loginId;
-    private final String passwordHash;
+    private final String username;
+    private final String password;
     private final String name;
     private final String email;
 
-    public static User createSuperAdmin(String loginId, String passwordHash, String name, String email) {
-        return new User(null, null, Role.SUPER_ADMIN, UserStatus.ACTIVE, null, loginId, passwordHash, name, email);
+    public static User createSuperAdmin(String username, String password, String name, String email) {
+        return new User(null, null, Role.SUPER_ADMIN, UserStatus.ACTIVE, null, username, password, name, email);
     }
 
     public static User reconstruct(
             Long id, Long academyId, Role role, UserStatus status, SuspendedReason suspendedReason,
-            String loginId, String passwordHash, String name, String email) {
-        return new User(id, academyId, role, status, suspendedReason, loginId, passwordHash, name, email);
+            String username, String password, String name, String email) {
+        return new User(id, academyId, role, status, suspendedReason, username, password, name, email);
     }
 
     public boolean isPending() {

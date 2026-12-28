@@ -50,7 +50,7 @@ class AuthFlowIntegrationTest extends IntegrationTestSupport {
         fixture.insertUser(ACADEMY_ADMIN, 7L, "ACADEMY_ADMIN", "ACTIVE");
         fixture.insertUser(STUDENT, 7L, "STUDENT", "ACTIVE");
         fixture.insertClassroom(CLASSROOM, 7L, "A");
-        jdbcTemplate.update("UPDATE users SET password_hash = ?", passwordEncoder.encode(PASSWORD));
+        jdbcTemplate.update("UPDATE users SET password = ?", passwordEncoder.encode(PASSWORD));
     }
 
     @AfterEach
@@ -105,7 +105,7 @@ class AuthFlowIntegrationTest extends IntegrationTestSupport {
 
     private MockHttpServletResponse login(long userId, String entry) throws Exception {
         return mockMvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content("""
-                        {"loginId":"user%d","password":"%s","entry":"%s"}
+                        {"username":"user%d","password":"%s","entry":"%s"}
                         """.formatted(userId, PASSWORD, entry)))
                 .andExpect(status().isOk())
                 .andReturn().getResponse();

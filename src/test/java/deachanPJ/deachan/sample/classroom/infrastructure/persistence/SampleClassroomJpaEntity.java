@@ -20,6 +20,7 @@ public class SampleClassroomJpaEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Column(name = "classroom_id")
     Long id;
 
     @Column(name = "academy_id", nullable = false, updatable = false)

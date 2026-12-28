@@ -12,7 +12,7 @@ public interface ViolatingRepository {
     void deleteById(Long classroomId);
 
     @NotTenantScoped(reason = "아이디는 서비스 전체에서 유일하다")
-    String findByLoginId(String loginId);
+    String findByUsername(String username);
 
     void save(String classroom);
 }

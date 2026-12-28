@@ -10,7 +10,7 @@ import org.springframework.stereotype.Component;
 import java.time.Duration;
 import java.util.List;
 
-/** login-fail:{loginId} = 실패 횟수, login-lock:{loginId} = 잠금 표시. 첫 실패부터 30분 안에 5번 틀리면 30분 잠근다. */
+/** login-fail:{username} = 실패 횟수, login-lock:{username} = 잠금 표시. 첫 실패부터 30분 안에 5번 틀리면 30분 잠근다. */
 @Component
 @RequiredArgsConstructor
 public class RedisLoginAttemptAdapter implements LoginAttemptPort {
@@ -37,20 +37,20 @@ public class RedisLoginAttemptAdapter implements LoginAttemptPort {
     private final StringRedisTemplate redisTemplate;
 
     @Override
-    public boolean isLocked(String loginId) {
-        return RedisFailClosed.call(() -> redisTemplate.hasKey(LOCK_PREFIX + loginId));
+    public boolean isLocked(String username) {
+        return RedisFailClosed.call(() -> redisTemplate.hasKey(LOCK_PREFIX + username));
     }
 
     @Override
-    public boolean recordFailure(String loginId) {
+    public boolean recordFailure(String username) {
         Long locked = RedisFailClosed.call(() -> redisTemplate.execute(RECORD_FAILURE,
-                List.of(FAIL_PREFIX + loginId, LOCK_PREFIX + loginId),
+                List.of(FAIL_PREFIX + username, LOCK_PREFIX + username),
                 String.valueOf(MAX_FAILURES), String.valueOf(WINDOW.toSeconds())));
         return locked == 1;
     }
 
     @Override
-    public void clearFailures(String loginId) {
-        RedisFailClosed.call(() -> redisTemplate.delete(FAIL_PREFIX + loginId));
+    public void clearFailures(String username) {
+        RedisFailClosed.call(() -> redisTemplate.delete(FAIL_PREFIX + username));
     }
 }

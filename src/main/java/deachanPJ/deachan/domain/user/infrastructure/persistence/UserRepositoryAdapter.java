@@ -16,8 +16,8 @@ public class UserRepositoryAdapter implements UserRepository {
     private final UserPersistenceMapper userPersistenceMapper;
 
     @Override
-    public Optional<User> findByLoginId(String loginId) {
-        return springDataUserRepository.findByLoginId(loginId).map(userPersistenceMapper::toDomain);
+    public Optional<User> findByUsername(String username) {
+        return springDataUserRepository.findByUsername(username).map(userPersistenceMapper::toDomain);
     }
 
     @Override

@@ -31,6 +31,7 @@ public class UserJpaEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Column(name = "user_id")
     private Long id;
 
     @Column(name = "academy_id", updatable = false)
@@ -48,11 +49,11 @@ public class UserJpaEntity {
     @Column(name = "suspended_reason", columnDefinition = "varchar(20)")
     private SuspendedReason suspendedReason;
 
-    @Column(name = "login_id", nullable = false)
-    private String loginId;
+    @Column(name = "username", nullable = false)
+    private String username;
 
-    @Column(name = "password_hash", nullable = false)
-    private String passwordHash;
+    @Column(name = "password", nullable = false)
+    private String password;
 
     @Column(name = "name", nullable = false)
     private String name;
@@ -70,14 +71,14 @@ public class UserJpaEntity {
 
     @Builder
     private UserJpaEntity(Long id, Long academyId, Role role, UserStatus status, SuspendedReason suspendedReason,
-                          String loginId, String passwordHash, String name, String email) {
+                          String username, String password, String name, String email) {
         this.id = id;
         this.academyId = academyId;
         this.role = role;
         this.status = status;
         this.suspendedReason = suspendedReason;
-        this.loginId = loginId;
-        this.passwordHash = passwordHash;
+        this.username = username;
+        this.password = password;
         this.name = name;
         this.email = email;
     }

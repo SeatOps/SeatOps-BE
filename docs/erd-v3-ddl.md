@@ -3,6 +3,17 @@
 > 작성: 2026-12-13 · 기준: 강현 2차 DDL(22개 테이블) + 팀 합의 반영
 > 상태: 6절 DDL을 Flyway `V2__erd_v3.sql`로 옮겼다. 이후 변경은 새 V 파일로 하고 이 문서도 함께 고친다.
 
+## 0. V3 변경 (2026-12-28, `V3__rename_columns.sql`)
+
+아래 1~6절은 V2 시점 기록이다. 지금 스키마는 아래 변경을 더한 것이다.
+
+- PK `id` → `{테이블}_id` (`student`는 `user_id` 그대로)
+- `users.login_id`·`password_hash` → `username`·`password`, `admin_invitation.login_id` → `username`
+- `seat.version_id` → `template_version_id`, `template_version.template_id` → `seat_template_id`, `blocked_seat`·`reservation`의 `session_id` → `course_session_id`
+- `name_active` 컬럼 삭제. 이름 중복은 함수 인덱스 `(…, name, (IF(deleted_at IS NULL, 1, NULL)))`가 막는다
+- `classroom.active_template_id` 삭제 → `seat_template.is_default`. 강의실당 기본 템플릿 1개(`uk_template_default`). 기본 변경은 해제 → flush → 지정
+- `repeat_group.updated_at` 추가
+
 ## 1. 2차 대비 변경점
 
 | 구분 | 2차(강현) | 3차 | 근거 |

@@ -49,10 +49,10 @@ class SuperAdminBootstrapServiceTest {
         assertThat(user.getRole()).isEqualTo(Role.SUPER_ADMIN);
         assertThat(user.getStatus()).isEqualTo(UserStatus.ACTIVE);
         assertThat(user.getAcademyId()).isNull();
-        assertThat(user.getLoginId()).isEqualTo("root");
-        assertThat(passwordEncoder.matches("first-pass-1", user.getPasswordHash())).isTrue();
+        assertThat(user.getUsername()).isEqualTo("root");
+        assertThat(passwordEncoder.matches("first-pass-1", user.getPassword())).isTrue();
         assertThat(output).contains("event=super_admin_bootstrap_created")
-                .doesNotContain("first-pass-1", "root@example.com", user.getPasswordHash());
+                .doesNotContain("first-pass-1", "root@example.com", user.getPassword());
     }
 
     @Test

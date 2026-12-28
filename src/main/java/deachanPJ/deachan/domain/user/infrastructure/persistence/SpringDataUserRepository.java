@@ -7,7 +7,7 @@ import java.util.Optional;
 
 public interface SpringDataUserRepository extends JpaRepository<UserJpaEntity, Long> {
 
-    Optional<UserJpaEntity> findByLoginId(String loginId);
+    Optional<UserJpaEntity> findByUsername(String username);
 
     boolean existsByRole(Role role);
 }

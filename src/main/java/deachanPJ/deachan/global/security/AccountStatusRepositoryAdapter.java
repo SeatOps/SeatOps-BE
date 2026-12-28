@@ -22,8 +22,8 @@ public class AccountStatusRepositoryAdapter implements AccountStatusRepository {
         @SuppressWarnings("unchecked")
         List<Tuple> rows = entityManager.createNativeQuery("""
                         SELECT u.status AS user_status, a.status AS academy_status
-                        FROM users u LEFT JOIN academy a ON a.id = :academyId
-                        WHERE u.id = :userId
+                        FROM users u LEFT JOIN academy a ON a.academy_id = :academyId
+                        WHERE u.user_id = :userId
                         """, Tuple.class)
                 .setParameter("userId", userId)
                 .setParameter("academyId", academyId)

@@ -58,8 +58,8 @@ public class AuthService implements AuthUseCase {
 
     @Override
     public LoginResult login(LoginCommand command) {
-        User user = userRepository.findByLoginId(command.loginId()).orElse(null);
-        String attemptId = attemptId(user, command.loginId());
+        User user = userRepository.findByUsername(command.username()).orElse(null);
+        String attemptId = attemptId(user, command.username());
 
         if (loginAttemptPort.isLocked(attemptId)) {
             logFailure(command, LoginFailure.LOCKED);
@@ -119,14 +119,14 @@ public class AuthService implements AuthUseCase {
      * 실패 횟수를 세는 기준. DB는 대소문자·악센트를 구분하지 않고 같은 계정을 찾으므로, 입력값 그대로 세면
      * 표기만 바꿔 가며 5회 제한을 피할 수 있다.
      */
-    private String attemptId(User user, String inputLoginId) {
-        return (user == null ? inputLoginId : user.getLoginId()).toLowerCase(Locale.ROOT);
+    private String attemptId(User user, String inputUsername) {
+        return (user == null ? inputUsername : user.getUsername()).toLowerCase(Locale.ROOT);
     }
 
     /** @return 통과면 null */
     private LoginFailure verify(User user, LoginCommand command) {
         // 없는 아이디도 같은 시간을 쓴다. 바로 거절하면 응답 속도로 아이디가 있는지 알 수 있다
-        String hash = user == null ? unknownUserHash : user.getPasswordHash();
+        String hash = user == null ? unknownUserHash : user.getPassword();
         boolean matches = passwordEncoder.matches(command.password(), hash);
         if (user == null || !matches) {
             return LoginFailure.BAD_CREDENTIALS;
@@ -165,6 +165,6 @@ public class AuthService implements AuthUseCase {
     }
 
     private void logFailure(LoginCommand command, LoginFailure reason) {
-        log.warn("event=auth_login_failed loginId={} entry={} reason={}", command.loginId(), command.entry(), reason);
+        log.warn("event=auth_login_failed username={} entry={} reason={}", command.username(), command.entry(), reason);
     }
 }
