@@ -3,6 +3,7 @@
 
 import json
 import os
+import posixpath
 import sys
 import urllib.error
 import urllib.parse
@@ -12,8 +13,13 @@ from pathlib import Path
 
 API = "https://api.github.com"
 MARKER = "<!-- gemini-code-review-lab:"
+COMMENT_AUTHOR = "github-actions[bot]"  # GITHUB_TOKEN으로 남긴 댓글의 작성자
+REVIEWED_BASES = {"develop", "main"}  # gemini-review.yml의 pull_request.branches와 같아야 한다.
+NEW_BRANCH_BASE = "develop"
 MAX_FILES = 40
 MAX_DIFF_CHARS = 40000
+MAX_OUTPUT_TOKENS = 8192  # 사고 토큰도 포함된다. 부족하면 응답이 잘려 검토 전체가 실패한다.
+MAX_OMITTED_NAMES = 20
 MODEL = "gemini-3.5-flash-lite"
 RULES_DIR = Path(__file__).resolve().parent / "rules"
 SEATOPS_REPO = "seatops/seatops-be"
@@ -55,7 +61,12 @@ def collect_changes(event_name, event, repo, token):
             files.extend(batch)
             if len(batch) < 100:
                 break
-        return {"kind": "pr", "number": number, "sha": sha, "files": files}
+        # 파일 목록은 현재 PR 기준이므로, 조회 중 새 push가 왔으면 그 이벤트에 검토를 맡긴다.
+        current = api(repo, f"pulls/{number}", token)
+        if current["head"]["sha"] != sha:
+            return None
+        unlisted = max(0, current["changed_files"] - len(files))
+        return {"kind": "pr", "number": number, "sha": sha, "files": files, "unlisted": unlisted}
 
     if event_name == "push":
         ref = event.get("ref", "")
@@ -64,15 +75,25 @@ def collect_changes(event_name, event, repo, token):
         branch = ref.removeprefix("refs/heads/")
         owner = repo.split("/", 1)[0]
         head = urllib.parse.quote(f"{owner}:{branch}", safe="")
-        if api(repo, f"pulls?state=open&head={head}", token):
+        if event.get("deleted"):
+            return None
+        open_prs = api(repo, f"pulls?state=open&head={head}", token)
+        if any(pr["base"]["ref"] in REVIEWED_BASES for pr in open_prs):
             return None  # The PR event reviews this branch's new head instead.
         before, after = event["before"], event["after"]
-        if event.get("deleted") or before == "0" * 40:
-            return None
+        if before == "0" * 40:
+            before = NEW_BRANCH_BASE  # 새 브랜치는 직전 커밋이 없어 develop과 갈라진 지점부터 본다.
         compare = api(repo, f"compare/{before}...{after}?per_page=100", token)
-        return {"kind": "push", "number": None, "sha": after, "files": compare.get("files", [])}
+        return {"kind": "push", "number": None, "sha": after, "files": compare.get("files", []), "unlisted": 0}
 
     raise ValueError(f"Unsupported event: {event_name}")
+
+
+def review_priority(file):
+    path = file.get("filename", "")
+    if path.startswith("src/main/"):
+        return 0
+    return 1 if path.startswith("src/") else 2
 
 
 def build_diff(files):
@@ -80,7 +101,7 @@ def build_diff(files):
     included_paths = []
     omitted = []
     size = 0
-    for file in files:
+    for file in sorted(files, key=review_priority):  # 한도에 걸려도 운영 코드가 먼저 들어가게 한다.
         path = file.get("filename", "")
         patch = file.get("patch")
         if not path or not patch or file.get("status") == "removed":
@@ -128,7 +149,7 @@ def review_with_gemini(diff, key, repo):
         method="POST",
         body={
             "contents": [{"parts": [{"text": prompt}]}],
-            "generationConfig": {"responseMimeType": "application/json", "temperature": 0, "maxOutputTokens": 1800},
+            "generationConfig": {"responseMimeType": "application/json", "temperature": 0, "maxOutputTokens": MAX_OUTPUT_TOKENS},
         },
         extra_headers={"x-goog-api-key": key},
     )
@@ -136,33 +157,48 @@ def review_with_gemini(diff, key, repo):
     if not candidates or candidates[0].get("finishReason") != "STOP":
         raise RuntimeError(f"Gemini did not finish: {candidates[0].get('finishReason') if candidates else 'no candidate'}")
     text = "".join(part.get("text", "") for part in candidates[0].get("content", {}).get("parts", []))
-    return json.loads(text)
+    result = json.loads(text)
+    if not isinstance(result, dict) or not isinstance(result.get("summary"), str) or not isinstance(result.get("findings"), list):
+        raise RuntimeError("Gemini 응답이 summary 문자열과 findings 배열을 가진 JSON 객체가 아닙니다.")
+    return result
 
 
-def format_review(result, paths, omitted, sha):
-    summary = str(result.get("summary", "")).strip()[:500]
+def format_omitted(omitted, unlisted):
+    names = [path.replace("`", "\\`").replace("\n", " ") for path in omitted[:MAX_OMITTED_NAMES]]
+    lines = [f"- `{name}`" for name in names]
+    rest = len(omitted) + unlisted - len(names)
+    if rest:
+        lines.append(f"- 외 {rest}개")
+    return lines
+
+
+def format_review(result, paths, omitted, unlisted, sha):
+    summary = result["summary"].strip()[:500]
     lines = ["## Gemini 코드 리뷰", f"검토 커밋: `{sha[:12]}`", "", summary or "변경 코드를 검토했습니다.", ""]
-    findings = result.get("findings", [])
     valid_paths = set(paths)
     count = 0
-    if isinstance(findings, list):
-        for item in findings[:5]:
-            if not isinstance(item, dict) or item.get("path") not in valid_paths:
-                continue
-            path = str(item["path"]).replace("`", "\\`").replace("\n", " ")
-            severity = item.get("severity", "medium")
-            severity = severity if severity in {"high", "medium", "low"} else "medium"
-            issue = str(item.get("issue", "")).strip()[:400]
-            evidence = str(item.get("evidence", "")).strip()[:600]
-            fix = str(item.get("fix", "")).strip()[:500]
-            if not issue or not evidence:
-                continue
-            count += 1
-            lines += [f"{count}. **{severity} · `{path}`** — {issue}", f"   - 근거: {evidence}", f"   - 제안: {fix or '변경 코드 확인'}", ""]
-    if count == 0:
+    rejected = 0
+    for item in result["findings"][:5]:
+        item = item if isinstance(item, dict) else {}
+        path = posixpath.normpath(str(item.get("path", "")))
+        issue = str(item.get("issue", "")).strip()[:400]
+        evidence = str(item.get("evidence", "")).strip()[:600]
+        if path not in valid_paths or not issue or not evidence:
+            rejected += 1
+            continue
+        path = path.replace("`", "\\`").replace("\n", " ")
+        severity = item.get("severity")
+        severity = severity if severity in ("high", "medium", "low") else "medium"
+        fix = str(item.get("fix", "")).strip()[:500]
+        count += 1
+        lines += [f"{count}. **{severity} · `{path}`** — {issue}", f"   - 근거: {evidence}", f"   - 제안: {fix or '변경 코드 확인'}", ""]
+    if rejected:
+        lines += [f"파일 경로나 근거가 올바르지 않아 표시하지 않은 지적: {rejected}건. 사람이 별도 확인해야 합니다.", ""]
+    elif count == 0:
         lines += ["검토한 diff에서 확실한 문제를 찾지 못했습니다.", ""]
-    if omitted:
-        lines += [f"검토 제외 파일: {len(omitted)}개. 큰 변경이나 바이너리는 사람이 별도 확인해야 합니다.", ""]
+    if omitted or unlisted:
+        lines += [f"검토 제외 파일: {len(omitted) + unlisted}개. 크기 제한·바이너리·삭제로 제외됐으니 사람이 별도 확인해야 합니다.", ""]
+        lines += [*format_omitted(omitted, unlisted), ""]
     lines += ["AI 검토 결과이므로 머지 전에 사람이 확인해 주세요."]
     return "\n".join(lines)
 
@@ -171,8 +207,10 @@ def existing_comment(repo, number, sha, token):
     marker = f"{MARKER}{sha} -->"
     for page in range(1, 6):
         comments = api(repo, f"issues/{number}/comments?per_page=100&page={page}", token)
-        if any(marker in comment.get("body", "") for comment in comments):
-            return True
+        for comment in comments:
+            author = (comment.get("user") or {}).get("login")
+            if author == COMMENT_AUTHOR and (comment.get("body") or "").rstrip().endswith(marker):
+                return True
         if len(comments) < 100:
             break
     return False
@@ -197,17 +235,22 @@ def main():
         return 0
     change = collect_changes(event_name, event, repo, token)
     if change is None:
-        append_summary("검토 대상 없음: 초안 PR, 삭제된 브랜치, 최초 push 또는 열린 PR에서 처리할 push입니다.")
+        append_summary("검토 대상 없음: 초안 PR, 삭제된 브랜치, 새 커밋이 올라온 PR 또는 열린 PR에서 처리할 push입니다.")
         return 0
     if change["kind"] == "pr" and existing_comment(repo, change["number"], change["sha"], token):
         append_summary("이 커밋은 이미 PR에 검토 댓글을 남겼습니다.")
         return 0
     diff, paths, omitted = build_diff(change["files"])
+    omitted_count = len(omitted) + change["unlisted"]
     if not diff:
-        append_summary("검토 가능한 텍스트 diff가 없습니다.")
+        message = "검토 가능한 텍스트 diff가 없습니다."
+        if omitted_count:
+            message = f"검토하지 못했습니다. 크기 제한·바이너리·삭제로 파일 {omitted_count}개가 모두 제외됐습니다. 사람이 확인해야 합니다.\n\n"
+            message += "\n".join(format_omitted(omitted, change["unlisted"]))
+        append_summary(message)
         return 0
     result = review_with_gemini(diff, key, repo)
-    review = format_review(result, paths, omitted, change["sha"])
+    review = format_review(result, paths, omitted, change["unlisted"], change["sha"])
     append_summary(review)
     if change["kind"] == "pr":
         body = review + f"\n\n{MARKER}{change['sha']} -->"

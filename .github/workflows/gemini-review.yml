@@ -11,6 +11,11 @@ permissions:
   contents: read
   pull-requests: write
 
+# 같은 커밋을 동시에 검토하면 댓글이 중복되므로 차례로 실행한다.
+concurrency:
+  group: gemini-review-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}-${{ github.event.pull_request.head.sha || github.sha }}
+  cancel-in-progress: false
+
 jobs:
   review:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
