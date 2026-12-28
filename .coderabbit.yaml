@@ -65,7 +65,7 @@ reviews:
         - 도메인 모델이 Spring, JPA, Web, DB 기술에 의존하지 않는지 확인한다.
         - public setter, 무분별한 @Setter 사용을 지적하고 상태 변경 로직이 도메인 메서드 안에 캡슐화되어 있는지 확인한다.
         - Tell, Don't Ask 원칙을 위반하는 서비스 중심 상태 변경 로직을 지적한다.
-        - 레거시 역할(ADMIN, USER, GUEST)이나 네이버 OAuth2 코드가 되살아나지 않았는지 확인한다(ERD v3 기준: SUPER_ADMIN, ACADEMY_ADMIN, STUDENT, 자체 로그인).
+        - 레거시 역할(ADMIN, USER, GUEST)이나 네이버 OAuth2 코드가 되살아나지 않았는지 확인한다(착콩ERD 기준: SUPER_ADMIN, ACADEMY_ADMIN, STUDENT, 자체 로그인).
 
     - path: "src/main/java/deachanPJ/deachan/**/infrastructure/persistence/**"
       instructions: |
