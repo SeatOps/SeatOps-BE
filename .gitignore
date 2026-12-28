@@ -287,6 +287,10 @@ CLAUDE.local.md
 # Local Git worktrees
 .worktrees/
 
+# Gemini 리뷰어 로컬 테스트 산출물
+__pycache__/
+*.pyc
+
 # graphify 산출물 예외 (파일 뒤쪽 *.html 규칙보다 나중에 와야 실제로 적용됨)
 !graphify-out/graph.html
 
