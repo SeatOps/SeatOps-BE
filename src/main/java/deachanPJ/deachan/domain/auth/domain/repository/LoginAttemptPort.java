@@ -6,10 +6,10 @@ import deachanPJ.deachan.global.security.NotTenantScoped;
 @NotTenantScoped(reason = "로그인 전이라 학원을 모른다. 아이디는 서비스 전체에서 유일하다")
 public interface LoginAttemptPort {
 
-    boolean isLocked(String loginId);
+    boolean isLocked(String username);
 
     /** @return 이번 실패로 잠겼으면 true */
-    boolean recordFailure(String loginId);
+    boolean recordFailure(String username);
 
-    void clearFailures(String loginId);
+    void clearFailures(String username);
 }

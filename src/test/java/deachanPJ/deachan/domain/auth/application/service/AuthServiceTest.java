@@ -117,7 +117,7 @@ class AuthServiceTest {
         assertThat(mismatch.getDetails()).isEqualTo(wrongPassword.getDetails()).isEmpty();
         verify(loginAttemptPort, times(2)).recordFailure("hong123");
         verifyNoInteractions(refreshSessionPort);
-        assertThat(output).contains("event=auth_login_failed loginId=hong123 entry=" + entry + " reason=ENTRY_MISMATCH")
+        assertThat(output).contains("event=auth_login_failed username=hong123 entry=" + entry + " reason=ENTRY_MISMATCH")
                 .contains("reason=BAD_CREDENTIALS")
                 .doesNotContain(PASSWORD, passwordHash);
     }
@@ -149,7 +149,7 @@ class AuthServiceTest {
         verify(passwordEncoder, never()).matches(any(), any());
         verify(loginAttemptPort, never()).clearFailures(any());
         verifyNoInteractions(refreshSessionPort);
-        assertThat(output).contains("event=auth_login_failed loginId=hong123 entry=STUDENT reason=LOCKED");
+        assertThat(output).contains("event=auth_login_failed username=hong123 entry=STUDENT reason=LOCKED");
         assertThat(count("auth.login", "fail")).isEqualTo(4);
         assertThat(count("auth.login", "locked")).isEqualTo(2);
         assertThat(count("auth.login", "success")).isZero();
@@ -158,7 +158,7 @@ class AuthServiceTest {
     @Test
     @DisplayName("대소문자를 바꿔 입력해도 DB가 찾은 같은 계정으로 실패를 센다")
     void countsFailuresPerAccount() {
-        given(userRepository.findByLoginId("HONG123"))
+        given(userRepository.findByUsername("HONG123"))
                 .willReturn(Optional.of(user(Role.STUDENT, UserStatus.ACTIVE, null)));
 
         rejected(() -> service.login(new LoginCommand("HONG123", "wrong", LoginEntry.STUDENT)), AuthErrorCode.LOGIN_FAILED);
@@ -168,8 +168,8 @@ class AuthServiceTest {
 
     @Test
     @DisplayName("없는 아이디도 비밀번호를 한 번 확인하고 같은 문구로 거절하며 실패로 센다")
-    void unknownLoginId() {
-        given(userRepository.findByLoginId("hong123")).willReturn(Optional.empty());
+    void unknownUsername() {
+        given(userRepository.findByUsername("hong123")).willReturn(Optional.empty());
 
         rejected(() -> service.login(command(LoginEntry.STUDENT, PASSWORD)), AuthErrorCode.LOGIN_FAILED);
 
@@ -274,7 +274,7 @@ class AuthServiceTest {
     }
 
     private void givenUser(Role role, UserStatus status, SuspendedReason reason) {
-        given(userRepository.findByLoginId("hong123")).willReturn(Optional.of(user(role, status, reason)));
+        given(userRepository.findByUsername("hong123")).willReturn(Optional.of(user(role, status, reason)));
     }
 
     private void givenSessionOwner(User user) {

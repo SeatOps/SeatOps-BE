@@ -12,24 +12,24 @@ public class TenantFixture {
     }
 
     public void insertAcademy(long id, String status) {
-        jdbcTemplate.update("INSERT INTO academy (id, name, status, created_at, updated_at) VALUES (?, ?, ?, NOW(6), NOW(6))",
+        jdbcTemplate.update("INSERT INTO academy (academy_id, name, status, created_at, updated_at) VALUES (?, ?, ?, NOW(6), NOW(6))",
                 id, "학원" + id, status);
     }
 
     public void insertUser(long id, Long academyId, String role, String status) {
         jdbcTemplate.update("""
-                INSERT INTO users (id, academy_id, role, status, login_id, password_hash, name, email, created_at, updated_at)
+                INSERT INTO users (user_id, academy_id, role, status, username, password, name, email, created_at, updated_at)
                 VALUES (?, ?, ?, ?, ?, 'hash', '테스트', ?, NOW(6), NOW(6))
                 """, id, academyId, role, status, "user" + id, "user" + id + "@example.com");
     }
 
     public void insertClassroom(long id, long academyId, String name) {
-        jdbcTemplate.update("INSERT INTO classroom (id, academy_id, name, created_at, updated_at) VALUES (?, ?, ?, NOW(6), NOW(6))",
+        jdbcTemplate.update("INSERT INTO classroom (classroom_id, academy_id, name, created_at, updated_at) VALUES (?, ?, ?, NOW(6), NOW(6))",
                 id, academyId, name);
     }
 
     public String classroomName(long id) {
-        return jdbcTemplate.queryForObject("SELECT name FROM classroom WHERE id = ?", String.class, id);
+        return jdbcTemplate.queryForObject("SELECT name FROM classroom WHERE classroom_id = ?", String.class, id);
     }
 
     public void deleteAll() {

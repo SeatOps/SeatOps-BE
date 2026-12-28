@@ -58,7 +58,7 @@ class AuthApiContractTest extends WebMvcTestSupport {
     private static final String LOGOUT = "/api/auth/logout";
     private static final String FRONT = "http://localhost:5173";
     private static final String LOGIN_BODY =
-            "{\"loginId\":\"hong123\",\"password\":\"abcd1234\",\"entry\":\"STUDENT\"}";
+            "{\"username\":\"hong123\",\"password\":\"abcd1234\",\"entry\":\"STUDENT\"}";
 
     @MockitoBean
     AuthUseCase authUseCase;
@@ -187,7 +187,7 @@ class AuthApiContractTest extends WebMvcTestSupport {
                 .andExpect(jsonPath("$.details.errors[0].field").value("entry"));
         // 줄바꿈으로 가짜 로그 줄을 만드는 시도
         expectFailure(json(LOGIN, LOGIN_BODY.replace("hong123", "hong\\nevent=fake")), 400, "INVALID_INPUT")
-                .andExpect(jsonPath("$.details.errors[0].field").value("loginId"));
+                .andExpect(jsonPath("$.details.errors[0].field").value("username"));
         verifyNoInteractions(authUseCase);
     }
 
