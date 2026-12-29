@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 로그 형식: prod는 한 줄 JSON(logstash), 나머지는 사람이 읽는 패턴. 메시지 규칙은 docs/tenant-guide.md 6절. -->
+<configuration>
+    <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
+
+    <!-- DB 제약 위반 메시지에는 저장하려던 값(이메일 등)이 들어 있다. 예외 처리기가 제약 이름만 남기므로 Hibernate 쪽은 끈다. -->
+    <logger name="org.hibernate.orm.jdbc.error" level="OFF"/>
+    <logger name="org.hibernate.orm.jdbc.warn" level="OFF"/>
+
+    <springProfile name="prod">
+        <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+            <encoder class="org.springframework.boot.logging.logback.StructuredLogEncoder">
+                <format>logstash</format>
+                <charset>UTF-8</charset>
+            </encoder>
+        </appender>
+    </springProfile>
+
+    <springProfile name="!prod">
+        <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+            <encoder>
+                <pattern>%d{HH:mm:ss.SSS} %clr(%5p) %clr([%X{traceId:--}]){faint} [%X{method:--} %X{requestURI:--}] [ip=%X{clientIp:--} user=%X{userId:--} academy=%X{academyId:--}] %clr(%logger{30}){cyan} : %m%n%wEx</pattern>
+                <charset>${CONSOLE_LOG_CHARSET}</charset>
+            </encoder>
+        </appender>
+    </springProfile>
+
+    <root level="INFO">
+        <appender-ref ref="CONSOLE"/>
+    </root>
+</configuration>

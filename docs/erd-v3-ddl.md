@@ -1,7 +1,18 @@
 # SeatOps 3차 ERD (DDL)
 
 > 작성: 2026-12-13 · 기준: 강현 2차 DDL(22개 테이블) + 팀 합의 반영
-> 상태: 초안. 강현 확인 후 Flyway 마이그레이션으로 옮긴다.
+> 상태: 6절 DDL을 Flyway `V2__erd_v3.sql`로 옮겼다. 이후 변경은 새 V 파일로 하고 이 문서도 함께 고친다.
+
+## 0. V3 변경 (2026-12-28, `V3__rename_columns.sql`)
+
+아래 1~6절은 V2 시점 기록이다. 지금 스키마는 아래 변경을 더한 것이다.
+
+- PK `id` → `{테이블}_id` (`student`는 `user_id` 그대로)
+- `users.login_id`·`password_hash` → `username`·`password`, `admin_invitation.login_id` → `username`
+- `seat.version_id` → `template_version_id`, `template_version.template_id` → `seat_template_id`, `blocked_seat`·`reservation`의 `session_id` → `course_session_id`
+- `name_active` 컬럼 삭제. 이름 중복은 함수 인덱스 `(…, name, (IF(deleted_at IS NULL, 1, NULL)))`가 막는다
+- `classroom.active_template_id` 삭제 → `seat_template.is_default`. 강의실당 기본 템플릿 1개(`uk_template_default`). 기본 변경은 해제 → flush → 지정
+- `repeat_group.updated_at` 추가
 
 ## 1. 2차 대비 변경점
 
@@ -47,7 +58,8 @@
 
 | 키 | 값 | TTL |
 |---|---|---|
-| `refresh:{userId}:{tokenId}` | 리프레시 토큰 해시 | 14일 (리프레시 토큰 수명) |
+| `refresh:{userId}:{sid}` | 그 기기(세션)의 **현재** 리프레시 토큰 SHA-256. `sid`는 로그인할 때 만들고 재발급해도 그대로다 | 14일 (재발급할 때마다 다시 14일) |
+| `refresh-sessions:{userId}` | 그 사용자의 `sid` 목록(Set). 모든 기기를 끊을 때 쓴다 | 14일 (로그인·재발급할 때마다 다시 14일) |
 | `verify:{purpose}:{email}` | 인증번호 6자리 (purpose: SIGNUP / FIND_LOGIN_ID / PASSWORD_RESET / CHANGE_EMAIL) | 5분. 재발송은 3분 간격(남은 TTL로 판단) |
 | `verify-fail:{purpose}:{email}` | 인증번호 틀린 횟수 (확인 API와 최종 요청이 함께 셈, 5회면 번호 삭제) | 5분 |
 | `verify-daily:{email}` | 오늘 보낸 인증번호 개수 (이메일당 하루 5회) | 다음 날 00:00 |

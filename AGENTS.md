@@ -26,11 +26,13 @@
 
 - 목표 구조는 헥사고날이다. 호출 흐름: Controller → Request/Command → UseCase → Service → Domain → Port/Adapter → Repository/JPA
 - 패키지 이름은 usecase / repository 스타일을 쓴다. port/in, port/out 은 쓰지 않는다.
-- 전환기 공존: 새 도메인은 헥사고날로 만든다. 기존 MVC 코드(domain/classroom, domain/user 등)는 작업에 필요한 부분만 고치고 구조는 유지한다.
-- 새 코드가 기존 MVC 코드를 쓸 때는 인터페이스를 거친다.
+- 새 도메인은 헥사고날로 만든다. 레거시 MVC 코드는 착콩ERD 전환 때 모두 지웠다. 공통 코드는 global/{error,logging,security,audit,config}에 둔다.
+- 새 도메인의 컨트롤러·포트·예외·로그·이벤트는 docs/tenant-guide.md 를 따른다(학원 격리, @CurrentUser, @PreAuthorize, @Audited, ErrorCode). 권한·감사·academyId 누락은 ArchitectureTest 가 잡는다.
 - 헥사고날 전환은 refactor/{domain}/... 브랜치에서 계획 승인을 받은 뒤에만 한다.
-- 레거시 vs v3: 현재 ADMIN/USER/GUEST 역할과 네이버 OAuth2는 레거시다. 신규·리팩토링 코드는 ERD v3(SUPER_ADMIN/ACADEMY_ADMIN/STUDENT, 자체 로그인, academy_id 멀티테넌트)를 따른다.
+- 레거시 vs 착콩ERD: ADMIN/USER/GUEST 역할과 네이버 OAuth2는 레거시라 지웠다. 되살리지 않는다. 모든 코드는 착콩ERD(SUPER_ADMIN/ACADEMY_ADMIN/STUDENT, 자체 로그인, academy_id 멀티테넌트)를 따른다.
 - 객체 변환은 MapStruct를 쓴다. 의존성 추가는 아래 승인 영역이다.
+- 테이블은 Flyway로 관리한다(변경은 새 V 파일). 각자 맡은 바운디드 컨텍스트의 마이그레이션과 JPA Entity를 만든다. 새 V 번호는 develop 에 머지하기 직전에 다음 번호를 잡고 슬랙에 공유하며, 겹치면 늦게 머지하는 쪽이 올린다. 블루그린 배포 중 옛 앱이 쓰는 컬럼은 지우거나 이름을 바꾸지 않는다. 예외: 출시 전 V3 의 PK 이름 변경만 허용한다(배포 중 옛 앱 오류와 롤백 불가를 감수한다).
+- Entity 참조: 같은 어그리게이트 안은 @ManyToOne·@OneToOne(LAZY)으로 연결한다. 다른 어그리게이트는 같은 컨텍스트여도 `Long xxxId`만 두고 DB 외래 키는 유지한다. 다른 컨텍스트의 기능·데이터는 필요한 쪽이 포트를 만들고 어댑터가 상대 UseCase를 호출한다(상대의 Repository·Entity 직접 사용 금지). 화면용 목록 조회 쿼리만 조인을 허용한다.
 
 ## 차단과 승인
 
@@ -59,7 +61,7 @@
 ## 완료 기준
 
 - 테스트가 통과해야 "완료"다. 명령: ./gradlew test (Windows PowerShell: .\gradlew.bat test)
-- 로컬 MySQL 미기동 등으로 못 돌리면 "미실행"으로 보고한다. 통과로 치지 않는다.
+- 테스트는 Testcontainers로 MySQL·Redis를 띄우므로 Docker가 켜져 있어야 한다. Docker 미기동 등으로 못 돌리면 "미실행"으로 보고한다. 통과로 치지 않는다.
 - 실패하면 최대 3회까지 고쳐 다시 돌린다. 그래도 실패하면 멈추고 원인을 보고한다.
 
 ## 답변·커밋 형식
@@ -83,15 +85,15 @@
 |---|---|
 | 서비스 단위 테스트 | 기능마다 1개 이상 필수. 포트는 mock, Spring 없이. 시간 규칙은 고정 Clock 사용 |
 | @WebMvcTest | API 계약을 새로 만들거나 바꿀 때만 |
-| 리포지토리 테스트(MySQL) | 직접 쓴 쿼리·락이 있을 때만 |
-| 통합 테스트 @SpringBootTest | 핵심 시나리오만, 팀 상한 10개. 컨텍스트를 공유하고 느려지면 @Tag("slow") 로 분리 |
+| 리포지토리 테스트(Testcontainers MySQL 8.0) | 직접 쓴 쿼리·락이 있을 때만. H2로 대신하지 않는다 |
+| 통합 테스트 @SpringBootTest | 핵심 시나리오만, 팀 상한 10개. `support/IntegrationTestSupport`를 상속해 컨테이너와 컨텍스트를 공유하고 느려지면 @Tag("slow") 로 분리 |
 
 핵심 통합 시나리오:
 1. 같은 좌석 동시 예약·변경 → 1명만 성공, 실패자는 기존 좌석 유지
 2. 같은 회차 중복 예약 거부
-3. 진행 중 회차 삭제 거부, "이후 전체" 삭제 시 진행 중 회차만 건너뜀
+3. 예약이 있거나 진행 중·종료된 회차 삭제 거부, "이후 전체" 삭제 시 해당 회차 건너뜀
 4. 끝나지 않은 수업(예약 오픈 전·후 모두)이 쓰는 좌석 템플릿 삭제 거부
-5. 예정 예약이 있는 학생 강제 탈퇴 거부
+5. 학생 본인·관리자 강제 탈퇴 시 끝나지 않은 수업의 예약 자동 취소 후 탈퇴
 6. 권한: STUDENT 는 관리자 API 403, ACADEMY_ADMIN 은 SUPER_ADMIN 전용 API 거부, 다른 학생 예약 취소 거부
 7. 로그아웃·변조 토큰 재발급 거부
 8. 좌석 템플릿 수정 → 새 버전 생성, 오픈 전 회차만 이동(예약 있는 회차 제외), 동시 수정 시 낙관적 락
@@ -101,7 +103,7 @@
 
 ## CI
 
-- GitHub Actions가 develop·main 대상 PR에서 돈다. mysql:8.0 서비스 컨테이너로 ./gradlew build 를 실행한다.
+- GitHub Actions가 develop·main 대상 PR에서 돈다. 러너의 Docker에서 Testcontainers(MySQL 8.0·Redis)로 ./gradlew build 를 실행한다.
 - 이미 있는 마이그레이션 V*.sql 이 수정·삭제되면 CI가 실패한다. 새 V 파일 추가는 통과한다.
 - 로컬에서 ./gradlew test 가 통과해도 CI 통과 전에는 머지하지 않는다.
 
@@ -114,4 +116,11 @@
 ## 자주 하는 실수
 
 AI가 실수하면 날짜와 한 줄을 여기에 추가한다. 같은 실수가 반복되면 훅이나 CI 검사로 승격한다.
+
+- 2026-12-17 · hide mission record의 --evidence에 여러 줄을 넘겨 첫 줄만 기록됨 → 한 줄 문자열로 ' / '로 이어 쓴다
+- 2026-12-17 · 윈도우에서 파일 여러 개를 셸 명령 하나로 만들다 길이 제한에 걸려 통째로 실행되지 않음 → 파일 쓰기 도구를 쓰거나 명령을 나누고, 실행 결과를 확인한 뒤 완료로 표시한다
+- 2026-12-17 · 학원 전환 토큰에 역할을 더하기만 해 슈퍼어드민 전용 API까지 열림 → 권한을 바꾸면 되는 API와 함께 막혀야 하는 API의 403도 테스트한다
+- 2026-12-17 · hide letter의 --body도 윈도우에서 첫 줄만 전달됨(record만의 문제가 아님) → 모든 hide 명령의 글은 ' / '로 이은 한 줄로 보내고, 응답의 body로 전체가 갔는지 확인한다
+- 2026-12-17 · 문서끼리 다른 규칙(PENDING 로그인)을 한쪽 문서만 보고 브리프에 확정해 적음 → 브리프 쓰기 전 볼트 API 명세·기능명세·저장소 문서를 대조하고 다르면 먼저 묻는다
+- 2026-12-18 · GitHub 이슈 없이 커밋·푸시함(반복) → 커밋·푸시를 요청받으면 이슈도 같이 만들고 커밋 본문에 번호를 적는다. 이 작업의 열린 이슈가 이미 있으면 그 번호를 쓴다
 

@@ -52,6 +52,7 @@ docs/*
 !docs/rbac-design.md
 !docs/seat-template-design.md
 !docs/erd-v3-ddl.md
+!docs/tenant-guide.md
 !docs/erd-v3-test/
 !docs/erd-v3-test/**
 
@@ -286,6 +287,15 @@ CLAUDE.local.md
 # Local Git worktrees
 .worktrees/
 
+# Gemini 리뷰어 로컬 테스트 산출물
+__pycache__/
+*.pyc
+
 # graphify 산출물 예외 (파일 뒤쪽 *.html 규칙보다 나중에 와야 실제로 적용됨)
 !graphify-out/graph.html
 
+
+### infra ###
+*.pem
+# 서버에서 deploy.sh가 만드는 현재 업스트림
+infra/caddy/upstream.caddy
