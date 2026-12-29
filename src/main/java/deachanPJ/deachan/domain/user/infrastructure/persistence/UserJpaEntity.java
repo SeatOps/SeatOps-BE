@@ -2,10 +2,10 @@ package deachanPJ.deachan.domain.user.infrastructure.persistence;
 
 import deachanPJ.deachan.domain.user.domain.model.SuspendedReason;
 import deachanPJ.deachan.domain.user.domain.model.UserStatus;
+import deachanPJ.deachan.global.audit.BaseTimeEntity;
 import deachanPJ.deachan.global.security.Role;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EntityListeners;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
@@ -16,18 +16,14 @@ import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import org.springframework.data.annotation.CreatedDate;
-import org.springframework.data.annotation.LastModifiedDate;
-import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
 import java.time.LocalDateTime;
 
 @Getter
 @Entity
 @Table(name = "users")
-@EntityListeners(AuditingEntityListener.class)
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-public class UserJpaEntity {
+public class UserJpaEntity extends BaseTimeEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -61,13 +57,9 @@ public class UserJpaEntity {
     @Column(name = "email", nullable = false)
     private String email;
 
-    @CreatedDate
-    @Column(name = "created_at", nullable = false, updatable = false)
-    private LocalDateTime createdAt;
-
-    @LastModifiedDate
-    @Column(name = "updated_at", nullable = false)
-    private LocalDateTime updatedAt;
+    /** 빌더에 없다. 가입 기능에서 도메인 User에도 넣어야 save 때 지워지지 않는다. */
+    @Column(name = "email_verified_at")
+    private LocalDateTime emailVerifiedAt;
 
     @Builder
     private UserJpaEntity(Long id, Long academyId, Role role, UserStatus status, SuspendedReason suspendedReason,
