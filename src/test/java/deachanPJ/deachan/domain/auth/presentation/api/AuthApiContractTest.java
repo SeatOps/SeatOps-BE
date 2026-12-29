@@ -207,7 +207,7 @@ class AuthApiContractTest extends WebMvcTestSupport {
                 tokens.switchedSuperAdmin(1, 8), tokens.academyAdmin(71, 7), tokens.student(72, 7))) {
             switchTo(7, token).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("FORBIDDEN"));
         }
-        mockMvc.perform(post("/api/academies/7/switch")).andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/api/internal/academies/7/switch")).andExpect(status().isUnauthorized());
 
         verify(academySwitchUseCase).switchTo(1L, 7L);
     }
@@ -237,7 +237,7 @@ class AuthApiContractTest extends WebMvcTestSupport {
     }
 
     private ResultActions switchTo(long academyId, String token) throws Exception {
-        return mockMvc.perform(post("/api/academies/{id}/switch", academyId).header("Authorization", bearer(token)));
+        return mockMvc.perform(post("/api/internal/academies/{id}/switch", academyId).header("Authorization", bearer(token)));
     }
 
     private MockHttpServletRequestBuilder json(String path, String body) {
