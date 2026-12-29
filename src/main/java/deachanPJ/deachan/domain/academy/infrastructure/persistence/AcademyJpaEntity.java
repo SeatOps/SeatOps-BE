@@ -1,6 +1,7 @@
 package deachanPJ.deachan.domain.academy.infrastructure.persistence;
 
 import deachanPJ.deachan.domain.academy.domain.model.AcademyStatus;
+import deachanPJ.deachan.global.audit.BaseTimeEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -10,15 +11,15 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.AccessLevel;
+import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
-/** 지금은 조회에만 쓴다. 등록·수정에 필요한 컬럼(로고, 생성·수정 시각)은 학원 관리 작업에서 더한다. */
 @Getter
 @Entity
 @Table(name = "academy")
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-public class AcademyJpaEntity {
+public class AcademyJpaEntity extends BaseTimeEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -31,4 +32,15 @@ public class AcademyJpaEntity {
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, columnDefinition = "varchar(20)")
     private AcademyStatus status;
+
+    @Column(name = "logo_key")
+    private String logoKey;
+
+    @Builder
+    private AcademyJpaEntity(Long id, String name, AcademyStatus status, String logoKey) {
+        this.id = id;
+        this.name = name;
+        this.status = status;
+        this.logoKey = logoKey;
+    }
 }
