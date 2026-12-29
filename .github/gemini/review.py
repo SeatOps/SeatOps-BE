@@ -5,6 +5,7 @@ import json
 import os
 import posixpath
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -25,7 +26,7 @@ RULES_DIR = Path(__file__).resolve().parent / "rules"
 SEATOPS_REPO = "seatops/seatops-be"
 
 
-def http_json(url, token=None, method="GET", body=None, extra_headers=None):
+def http_json(url, token=None, method="GET", body=None, extra_headers=None, max_retries=0):
     headers = {"Accept": "application/vnd.github+json", "User-Agent": "gemini-code-review-lab"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
@@ -35,13 +36,20 @@ def http_json(url, token=None, method="GET", body=None, extra_headers=None):
     if data is not None:
         headers["Content-Type"] = "application/json"
     req = urllib.request.Request(url, data=data, headers=headers, method=method)
-    try:
-        with urllib.request.urlopen(req, timeout=45) as response:
-            payload = response.read()
-        return json.loads(payload) if payload else {}
-    except urllib.error.HTTPError as exc:
-        detail = exc.read(400).decode("utf-8", errors="replace")
-        raise RuntimeError(f"HTTP {exc.code} from {urllib.parse.urlsplit(url).netloc}: {detail}") from exc
+    for attempt in range(max_retries + 1):
+        try:
+            with urllib.request.urlopen(req, timeout=45) as response:
+                payload = response.read()
+            return json.loads(payload) if payload else {}
+        except urllib.error.HTTPError as exc:
+            if exc.code in {500, 502, 503, 504} and attempt < max_retries:
+                delay = 2 ** (attempt + 1)
+                print(f"Gemini API 일시 오류 HTTP {exc.code}: {delay}초 후 재시도 ({attempt + 1}/{max_retries})")
+                exc.close()
+                time.sleep(delay)
+                continue
+            detail = exc.read(400).decode("utf-8", errors="replace")
+            raise RuntimeError(f"HTTP {exc.code} from {urllib.parse.urlsplit(url).netloc}: {detail}") from exc
 
 
 def api(repo, path, token):
@@ -152,6 +160,7 @@ def review_with_gemini(diff, key, repo):
             "generationConfig": {"responseMimeType": "application/json", "temperature": 0, "maxOutputTokens": MAX_OUTPUT_TOKENS},
         },
         extra_headers={"x-goog-api-key": key},
+        max_retries=2,
     )
     candidates = response.get("candidates", [])
     if not candidates or candidates[0].get("finishReason") != "STOP":
