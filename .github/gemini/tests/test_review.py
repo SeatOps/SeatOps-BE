@@ -1,10 +1,12 @@
 import importlib.util
+import io
 import json
 import os
 import tempfile
 import unittest
+import urllib.error
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, call, patch
 
 review_path = Path(__file__).resolve().parents[1] / "review.py"
 spec = importlib.util.spec_from_file_location("gemini_review", review_path)
@@ -40,6 +42,28 @@ class ReviewTests(unittest.TestCase):
         self.assertIn("seat-guard:", prompt)
         self.assertIn("<untrusted_diff>", prompt)
         self.assertIn("sample/hello.py", prompt)
+        self.assertEqual(request.call_args.kwargs["max_retries"], 2)
+
+    def test_gemini_request_retries_temporary_server_errors(self):
+        errors = [urllib.error.HTTPError("https://example.com", code, "busy", {}, io.BytesIO(b"busy"))
+                  for code in (503, 502)]
+        response = MagicMock()
+        response.__enter__.return_value.read.return_value = b'{"ok": true}'
+        with patch.object(review.urllib.request, "urlopen", side_effect=[*errors, response]) as send, \
+                patch.object(review.time, "sleep") as sleep:
+            result = review.http_json("https://example.com", method="POST", body={}, max_retries=2)
+        self.assertEqual(result, {"ok": True})
+        self.assertEqual(send.call_count, 3)
+        self.assertEqual(sleep.call_args_list, [call(2), call(4)])
+
+    def test_client_error_does_not_retry(self):
+        error = urllib.error.HTTPError("https://example.com", 400, "bad request", {}, io.BytesIO(b"bad request"))
+        with patch.object(review.urllib.request, "urlopen", side_effect=error) as send, \
+                patch.object(review.time, "sleep") as sleep:
+            with self.assertRaisesRegex(RuntimeError, "HTTP 400"):
+                review.http_json("https://example.com", max_retries=2)
+        send.assert_called_once()
+        sleep.assert_not_called()
 
     def test_diff_limits_only_report_reviewed_paths(self):
         files = [
