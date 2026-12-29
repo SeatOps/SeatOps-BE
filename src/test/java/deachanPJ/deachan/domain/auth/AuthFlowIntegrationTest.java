@@ -126,7 +126,7 @@ class AuthFlowIntegrationTest extends IntegrationTestSupport {
     }
 
     private ResultActions switchAcademy(String token) throws Exception {
-        return mockMvc.perform(post("/api/academies/7/switch").header("Authorization", "Bearer " + token));
+        return mockMvc.perform(post("/api/internal/academies/7/switch").header("Authorization", "Bearer " + token));
     }
 
     private String accessToken(MockHttpServletResponse response) throws Exception {

@@ -1,8 +1,11 @@
 package deachanPJ.deachan.domain.academy.infrastructure.persistence;
 
+import deachanPJ.deachan.domain.academy.domain.exception.AcademyErrorCode;
 import deachanPJ.deachan.domain.academy.domain.model.Academy;
 import deachanPJ.deachan.domain.academy.domain.repository.AcademyRepository;
+import deachanPJ.deachan.global.error.ConflictException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Repository;
 
 import java.util.Optional;
@@ -17,5 +20,26 @@ public class AcademyRepositoryAdapter implements AcademyRepository {
     @Override
     public Optional<Academy> findById(Long academyId) {
         return springDataAcademyRepository.findById(academyId).map(academyPersistenceMapper::toDomain);
+    }
+
+    @Override
+    public Academy save(Academy academy) {
+        AcademyJpaEntity entity = AcademyJpaEntity.builder()
+                .id(academy.id())
+                .name(academy.name())
+                .status(academy.status())
+                .build();
+
+        try {
+            return academyPersistenceMapper
+                    .toDomain(springDataAcademyRepository.saveAndFlush(entity));
+        } catch (DataIntegrityViolationException e) {
+            throw new ConflictException(AcademyErrorCode.ACADEMY_NAME_DUPLICATED);
+        }
+    }
+
+    @Override
+    public boolean existsByName(String name) {
+        return springDataAcademyRepository.existsByName(name);
     }
 }
