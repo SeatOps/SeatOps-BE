@@ -26,6 +26,11 @@ public class User {
         return new User(null, null, Role.SUPER_ADMIN, UserStatus.ACTIVE, null, username, password, name, email);
     }
 
+    public static User createAcademyAdmin(
+            Long academyId, String username, String password, String name, String email) {
+        return new User(null, academyId, Role.ACADEMY_ADMIN, UserStatus.ACTIVE, null, username, password, name, email);
+    }
+
     public static User reconstruct(
             Long id, Long academyId, Role role, UserStatus status, SuspendedReason suspendedReason,
             String username, String password, String name, String email) {

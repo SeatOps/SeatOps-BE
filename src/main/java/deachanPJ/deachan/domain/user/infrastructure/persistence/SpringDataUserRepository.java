@@ -10,4 +10,8 @@ public interface SpringDataUserRepository extends JpaRepository<UserJpaEntity, L
     Optional<UserJpaEntity> findByUsername(String username);
 
     boolean existsByRole(Role role);
+
+    boolean existsByUsername(String username);
+
+    boolean existsByAcademyIdAndEmail(Long academyId, String email);
 }

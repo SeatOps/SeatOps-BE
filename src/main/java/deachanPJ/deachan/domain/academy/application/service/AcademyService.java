@@ -8,6 +8,7 @@ import deachanPJ.deachan.domain.academy.domain.model.AcademyStatus;
 import deachanPJ.deachan.domain.academy.domain.model.AcademySummary;
 import deachanPJ.deachan.domain.academy.domain.repository.AcademyRepository;
 import deachanPJ.deachan.global.error.ConflictException;
+import deachanPJ.deachan.global.error.NotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -37,5 +38,12 @@ public class AcademyService implements AcademyUseCase {
     @Transactional(readOnly = true)
     public List<AcademySummary> findAll(AcademySort sort) {
         return academyRepository.findSummaries(sort);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Academy get(Long academyId) {
+        return academyRepository.findById(academyId)
+                .orElseThrow(() -> new NotFoundException(AcademyErrorCode.ACADEMY_NOT_FOUND));
     }
 }

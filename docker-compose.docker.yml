@@ -34,6 +34,15 @@ services:
       timeout: 5s
       retries: 10
 
+  mailpit:
+    image: axllent/mailpit
+    container_name: seatops-mailpit
+    restart: unless-stopped
+    # 1025는 SMTP, 8025는 받은 메일을 보는 화면
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+
   backend:
     image: xxv211/seatops-backend:latest
     container_name: seatops-backend
@@ -53,6 +62,7 @@ services:
       SUPER_ADMIN_PASSWORD: ${SUPER_ADMIN_PASSWORD:-}
       SUPER_ADMIN_NAME: ${SUPER_ADMIN_NAME:-}
       SUPER_ADMIN_EMAIL: ${SUPER_ADMIN_EMAIL:-}
+      MAIL_HOST: mailpit
     ports:
       - "${DOCKER_BACKEND_PORT}:8080"
 
