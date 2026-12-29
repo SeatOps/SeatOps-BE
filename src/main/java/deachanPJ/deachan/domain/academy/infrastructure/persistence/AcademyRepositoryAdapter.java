@@ -2,12 +2,16 @@ package deachanPJ.deachan.domain.academy.infrastructure.persistence;
 
 import deachanPJ.deachan.domain.academy.domain.exception.AcademyErrorCode;
 import deachanPJ.deachan.domain.academy.domain.model.Academy;
+import deachanPJ.deachan.domain.academy.domain.model.AcademySort;
+import deachanPJ.deachan.domain.academy.domain.model.AcademyStatus;
+import deachanPJ.deachan.domain.academy.domain.model.AcademySummary;
 import deachanPJ.deachan.domain.academy.domain.repository.AcademyRepository;
 import deachanPJ.deachan.global.error.ConflictException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Repository;
 
+import java.util.List;
 import java.util.Optional;
 
 @Repository
@@ -41,5 +45,17 @@ public class AcademyRepositoryAdapter implements AcademyRepository {
     @Override
     public boolean existsByName(String name) {
         return springDataAcademyRepository.existsByName(name);
+    }
+
+    @Override
+    public List<AcademySummary> findSummaries(AcademySort sort) {
+        return springDataAcademyRepository.findSummaries(sort.name()).stream()
+                .map(row -> new AcademySummary(
+                        row.getAcademyId(),
+                        row.getName(),
+                        AcademyStatus.valueOf(row.getStatus()),
+                        row.getAdminCount(),
+                        row.getCreatedAt()))
+                .toList();
     }
 }
