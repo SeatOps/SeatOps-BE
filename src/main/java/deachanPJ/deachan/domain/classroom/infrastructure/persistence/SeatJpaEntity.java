@@ -8,7 +8,7 @@ import lombok.NoArgsConstructor;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
-/** 템플릿 버전에 속한 좌석 하나를 저장하는 엔티티, 번호나 각 좌석 위치를 가짐, 버전이랑 같이 만드어짐! */
+/** 템플릿 버전에 속한 좌석 하나를 저장하는 엔티티, 번호나 각 좌석 위치를 가짐, 버전이랑 같이 만들어짐! */
 @Getter
 @Entity
 @Table(name = "seat")
