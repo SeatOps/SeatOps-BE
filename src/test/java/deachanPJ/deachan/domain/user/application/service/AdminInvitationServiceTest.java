@@ -130,6 +130,23 @@ class AdminInvitationServiceTest {
     }
 
     @Test
+    void invite_resendsToNewEmail_whenOnlyEmailDiffers() {
+        given(invitations.findValidByUsername("ytadmin", NOW))
+                .willReturn(List.of(invitation(1L, 7L, "typo@example.com")));
+        givenSaveAssignsId();
+
+        assertThat(service.invite(INVITE).resent()).isTrue();
+
+        ArgumentCaptor<AdminInvitation> saved = ArgumentCaptor.forClass(AdminInvitation.class);
+        ArgumentCaptor<AdminInvitedEvent> event = ArgumentCaptor.forClass(AdminInvitedEvent.class);
+        verify(invitations).expire(7L, 1L, NOW);
+        verify(invitations).save(saved.capture());
+        verify(eventPublisher).publishEvent(event.capture());
+        assertThat(saved.getValue().getEmail()).isEqualTo("admin@example.com");
+        assertThat(event.getValue().email()).isEqualTo("admin@example.com");
+    }
+
+    @Test
     void accept_createsActiveAcademyAdmin() {
         givenValidToken();
         given(invitations.markUsed(7L, 1L, NOW.plusHours(1), NOW)).willReturn(true);
