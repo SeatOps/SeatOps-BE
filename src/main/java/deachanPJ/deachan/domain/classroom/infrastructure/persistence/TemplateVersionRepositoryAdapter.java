@@ -40,7 +40,7 @@ public class TemplateVersionRepositoryAdapter implements TemplateVersionReposito
         return toDomain(saved, saveSeats(saved, version.seats()));
     }
 
-    // é1과 e1처럼 DB만 같은 번호로 보는 경우. 어느 칸인지 알 수 없어 칸 목록 전체를 오류 위치로 알림
+    // が1과 か1처럼 DB만 같은 번호로 보는 드문 경우. 어느 칸인지 알 수 없어 칸 목록 전체를 오류 위치로 알림
     private List<SeatJpaEntity> saveSeats(TemplateVersionJpaEntity version, List<Seat> seats) {
         List<SeatJpaEntity> entities = seats.stream()
                 .map(seat -> SeatJpaEntity.builder()

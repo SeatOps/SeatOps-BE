@@ -4,11 +4,14 @@ import deachanPJ.deachan.domain.classroom.domain.exception.ClassroomErrorCode;
 import deachanPJ.deachan.domain.classroom.domain.exception.InvalidLayoutException;
 import deachanPJ.deachan.global.error.InvalidField;
 
+import java.text.Normalizer;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /** 강의실 격자와 칸 목록. 칸은 요청 순서 그대로 보관(오류 위치 cells[i]를 알려 주기 위함) */
 public record SeatLayout(int rows, int cols, List<LayoutCell> cells) {
@@ -46,12 +49,12 @@ public record SeatLayout(int rows, int cols, List<LayoutCell> cells) {
     /** 칸당 오류 하나. 격자 밖 → 겹침 → 좌석 번호 없음 순서 */
     private void rejectInvalidCells() {
         List<InvalidField> errors = new ArrayList<>();
-        boolean[][] occupied = new boolean[rows + 1][cols + 1];
+        Set<Integer> overlapped = findOverlappedCells();
         for (int i = 0; i < cells.size(); i++) {
             LayoutCell cell = cells.get(i);
             if (isOutside(cell)) {
                 errors.add(cellError(i, "격자를 벗어납니다"));
-            } else if (!occupy(occupied, cell)) {
+            } else if (overlapped.contains(i)) {
                 errors.add(cellError(i, "다른 칸과 겹칩니다"));
             } else if (cell.isSeat() && cell.label() == null) {
                 errors.add(cellError(i, "좌석 번호가 없습니다"));
@@ -67,16 +70,27 @@ public record SeatLayout(int rows, int cols, List<LayoutCell> cells) {
                 || cell.col() > cols - cell.colSpan() + 1;
     }
 
-    /** 칸이 차지하는 자리를 모두 표시. 이미 찬 자리가 있었으면 false */
-    private boolean occupy(boolean[][] occupied, LayoutCell cell) {
-        boolean free = true;
-        for (int row = cell.row(); row < cell.row() + cell.rowSpan(); row++) {
-            for (int col = cell.col(); col < cell.col() + cell.colSpan(); col++) {
-                free &= !occupied[row][col];
-                occupied[row][col] = true;
+    /** 자리마다 먼저 차지한 칸을 기억해 두고, 겹치면 양쪽 칸을 모두 담음 */
+    private Set<Integer> findOverlappedCells() {
+        Set<Integer> overlapped = new HashSet<>();
+        Integer[][] owners = new Integer[rows + 1][cols + 1];
+        for (int i = 0; i < cells.size(); i++) {
+            LayoutCell cell = cells.get(i);
+            if (isOutside(cell)) {
+                continue;
+            }
+            for (int row = cell.row(); row < cell.row() + cell.rowSpan(); row++) {
+                for (int col = cell.col(); col < cell.col() + cell.colSpan(); col++) {
+                    if (owners[row][col] == null) {
+                        owners[row][col] = i;
+                    } else {
+                        overlapped.add(owners[row][col]);
+                        overlapped.add(i);
+                    }
+                }
             }
         }
-        return free;
+        return overlapped;
     }
 
     private void rejectSeatCountOutOfRange() {
@@ -87,13 +101,12 @@ public record SeatLayout(int rows, int cols, List<LayoutCell> cells) {
         }
     }
 
-    /** DB가 a1과 A1을 같은 번호로 보므로 대소문자를 무시하고 비교 */
     private void rejectDuplicateSeatNumbers() {
         Map<String, List<Integer>> indexesByNumber = new LinkedHashMap<>();
         for (int i = 0; i < cells.size(); i++) {
             if (cells.get(i).isSeat()) {
                 indexesByNumber.computeIfAbsent(
-                        cells.get(i).label().toUpperCase(Locale.ROOT), key -> new ArrayList<>()).add(i);
+                        comparisonKey(cells.get(i).label()), key -> new ArrayList<>()).add(i);
             }
         }
         List<Integer> duplicated = indexesByNumber.values().stream()
@@ -108,6 +121,13 @@ public record SeatLayout(int rows, int cols, List<LayoutCell> cells) {
                 .toList();
         throw new InvalidLayoutException(ClassroomErrorCode.DUPLICATE_SEAT_NUMBER,
                 cells.get(duplicated.getFirst()).label() + "번 좌석이 두 개입니다", errors);
+    }
+
+    /** DB가 같은 번호로 보는 대소문자(a1, A1), 악센트(é1, e1), 전각(１, 1) 차이를 없앤 비교용 값 */
+    private String comparisonKey(String seatNumber) {
+        return Normalizer.normalize(seatNumber, Normalizer.Form.NFKD)
+                .replaceAll("\\p{InCombiningDiacriticalMarks}", "")
+                .toUpperCase(Locale.ROOT);
     }
 
     private InvalidField cellError(int index, String reason) {

@@ -5,6 +5,7 @@ import deachanPJ.deachan.global.error.InvalidField;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.List;
@@ -39,9 +40,22 @@ class SeatLayoutTest {
 
         assertThat(code(e)).isEqualTo("INVALID_LAYOUT");
         assertThat(errors(e)).containsExactly(
+                new InvalidField("layout.cells[0]", "8행 3열: 다른 칸과 겹칩니다"),
                 new InvalidField("layout.cells[1]", "8행 5열: 다른 칸과 겹칩니다"),
                 new InvalidField("layout.cells[2]", "10행 1열: 격자를 벗어납니다"),
                 new InvalidField("layout.cells[3]", "1행 1열: 좌석 번호가 없습니다"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"é1, e1", "１, 1"})
+    @DisplayName("악센트나 전각 숫자만 다른 번호도 중복으로 보고 두 칸을 모두 알려 준다")
+    void similarNumbers_listsBothCells(String first, String second) {
+        InvalidLayoutException e = validate(9, 9,
+                cell(1, 1, CellType.SEAT, first), cell(1, 2, CellType.SEAT, second));
+
+        assertThat(code(e)).isEqualTo("DUPLICATE_SEAT_NUMBER");
+        assertThat(errors(e)).extracting(InvalidField::field)
+                .containsExactly("layout.cells[0]", "layout.cells[1]");
     }
 
     @Test

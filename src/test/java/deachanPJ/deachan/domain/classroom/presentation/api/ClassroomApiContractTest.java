@@ -165,7 +165,8 @@ class ClassroomApiContractTest extends WebMvcTestSupport {
                 .andExpect(jsonPath("$.layout.cells[0].rowSpan").doesNotExist())
                 .andExpect(jsonPath("$.layout.cells[1].label").doesNotExist())
                 .andExpect(jsonPath("$.layout.cells[1].seatId").doesNotExist())
-                .andExpect(jsonPath("$.layout.cells[2].colSpan").value(3));
+                .andExpect(jsonPath("$.layout.cells[2].colSpan").value(3))
+                .andExpect(jsonPath("$.layout.cells[3].seatId").value(5002));
     }
 
     @Test
@@ -190,7 +191,8 @@ class ClassroomApiContractTest extends WebMvcTestSupport {
                 .andExpect(jsonPath("$.templateVersionId").value(77))
                 .andExpect(jsonPath("$.rows").value(17))
                 .andExpect(jsonPath("$.cols").value(9))
-                .andExpect(jsonPath("$.cells[0].seatId").value(5001));
+                .andExpect(jsonPath("$.cells[0].seatId").value(5001))
+                .andExpect(jsonPath("$.cells[3].seatId").value(5002));
     }
 
     @Test
@@ -209,8 +211,9 @@ class ClassroomApiContractTest extends WebMvcTestSupport {
         return new TemplateVersion(77L, 7L, 5L, 3, new SeatLayout(17, 9, List.of(
                 new LayoutCell(1, 1, CellType.SEAT, "1", 1, 1),
                 new LayoutCell(1, 5, CellType.AISLE, null, 1, 1),
-                new LayoutCell(8, 3, CellType.TV, "TV", 1, 3))),
-                List.of(new Seat(5001L, "1", 1, 1)));
+                new LayoutCell(8, 3, CellType.TV, "TV", 1, 3),
+                new LayoutCell(1, 2, CellType.SEAT, "2", 1, 1))),
+                List.of(new Seat(5002L, "2", 1, 2), new Seat(5001L, "1", 1, 1)));
     }
 
     private String admin() {

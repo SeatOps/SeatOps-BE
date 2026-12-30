@@ -141,8 +141,8 @@ class ClassroomPersistenceTest extends IntegrationTestSupport {
 
     @Test
     @DisplayName("DB만 같은 번호로 보는 좌석이면 400이고 강의실도 남지 않는다")
-    void accentDuplicate_400_rollsBack() {
-        SeatLayout layout = new SeatLayout(2, 3, List.of(seat(1, 1, "é1"), seat(1, 2, "e1")));
+    void dbOnlyDuplicate_400_rollsBack() {
+        SeatLayout layout = new SeatLayout(2, 3, List.of(seat(1, 1, "が1"), seat(1, 2, "か1")));
 
         assertThatThrownBy(() -> classroomUseCase.create(new CreateClassroomCommand(7L, "601호", layout)))
                 .isInstanceOfSatisfying(ValidationException.class, e -> {
