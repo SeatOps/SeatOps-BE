@@ -98,12 +98,12 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(omitted, ["src/test/BTest.java"])
         self.assertLessEqual(len(diff), 200_000)
 
-    def test_file_limit_only_counts_in_scope_code(self):
+    def test_diff_includes_more_than_40_files_within_character_budget(self):
         code = [{"filename": f"src/main/File{i}.java", "patch": "+code"} for i in range(41)]
         config = {"filename": ".github/workflows/cd.yml", "patch": "+config"}
         _, paths, omitted = review.build_diff([config, *code])
-        self.assertEqual(len(paths), 40)
-        self.assertEqual(omitted, ["src/main/File40.java"])
+        self.assertEqual(paths, [file["filename"] for file in code])
+        self.assertEqual(omitted, [])
 
     def test_production_code_is_reviewed_first_when_diff_is_too_large(self):
         block = "+" * (review.MAX_DIFF_CHARS // 2)

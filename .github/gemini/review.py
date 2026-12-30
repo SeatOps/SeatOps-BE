@@ -19,7 +19,6 @@ REVIEWED_BASES = {"develop", "main"}  # gemini-review.yml의 pull_request.branch
 CODERABBIT_RATE_LIMIT_TITLE = "Review rate limited"
 CODERABBIT_WAIT_SECONDS = 15 * 60
 CODERABBIT_POLL_SECONDS = 30
-MAX_FILES = 40
 MAX_DIFF_CHARS = 200_000
 MAX_OUTPUT_TOKENS = 16384  # Helium의 기본 high 사고 토큰과 JSON 응답에 함께 적용된다.
 MAX_OMITTED_NAMES = 20
@@ -125,7 +124,7 @@ def build_diff(files):
             continue
         block = f"File: {path}\nStatus: {file.get('status', 'modified')}\n{patch}\n"
         next_size = size + len(block) + (1 if included else 0)
-        if len(included) >= MAX_FILES or next_size > MAX_DIFF_CHARS:
+        if next_size > MAX_DIFF_CHARS:
             omitted.append(path)
             continue
         included.append(block)
