@@ -60,13 +60,9 @@ class AdminInvitationRepositoryAdapterTest extends IntegrationTestSupport {
 
     @Test
     void expire_invalidatesOldToken() {
-        Long id = repository.save(invitation("token")).getId();
+        AdminInvitation saved = repository.save(invitation("token"));
 
-        inTransaction(() -> {
-            repository.expire(7L, id, NOW);
-            return true;
-        });
-
+        assertThat(expire(saved, NOW)).isTrue();
         assertThat(repository.findValidByTokenHash(InvitationToken.hash("token"), NOW)).isEmpty();
     }
 
@@ -74,12 +70,29 @@ class AdminInvitationRepositoryAdapterTest extends IntegrationTestSupport {
     void markUsed_fails_whenResentAfterRead() {
         AdminInvitation read = repository.save(invitation("token"));
         // 수락이 시각을 잰 직후의 재발송
-        inTransaction(() -> {
-            repository.expire(7L, read.getId(), NOW.plusNanos(1_000_000));
-            return true;
-        });
+        assertThat(expire(read, NOW.plusNanos(1_000_000))).isTrue();
 
         assertThat(markUsed(read)).isFalse();
+    }
+
+    @Test
+    void expire_fails_whenAcceptedAfterRead() {
+        AdminInvitation read = repository.save(invitation("token"));
+        assertThat(markUsed(read)).isTrue();
+
+        assertThat(expire(read, NOW)).isFalse();
+    }
+
+    @Test
+    void expire_fails_whenResentAfterRead() {
+        AdminInvitation read = repository.save(invitation("token"));
+        assertThat(expire(read, NOW.plusNanos(1_000_000))).isTrue();
+
+        assertThat(expire(read, NOW)).isFalse();
+    }
+
+    private boolean expire(AdminInvitation invitation, LocalDateTime now) {
+        return inTransaction(() -> repository.expire(7L, invitation.getId(), invitation.getExpiresAt(), now));
     }
 
     private boolean markUsed(AdminInvitation invitation) {

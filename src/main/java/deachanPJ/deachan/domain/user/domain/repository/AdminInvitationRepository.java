@@ -21,5 +21,6 @@ public interface AdminInvitationRepository {
     // 유효하고 읽은 뒤 만료 시각이 그대로일 때만 사용 처리. 아니면 false
     boolean markUsed(Long academyId, Long invitationId, LocalDateTime expiresAt, LocalDateTime now);
 
-    void expire(Long academyId, Long invitationId, LocalDateTime now);
+    // 미사용이고 읽은 뒤 만료 시각이 그대로일 때만 만료 처리. 아니면 false
+    boolean expire(Long academyId, Long invitationId, LocalDateTime expiresAt, LocalDateTime now);
 }

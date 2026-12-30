@@ -45,7 +45,7 @@ public class AdminInvitationRepositoryAdapter implements AdminInvitationReposito
     }
 
     @Override
-    public void expire(Long academyId, Long invitationId, LocalDateTime now) {
-        springDataAdminInvitationRepository.expire(academyId, invitationId, now);
+    public boolean expire(Long academyId, Long invitationId, LocalDateTime expiresAt, LocalDateTime now) {
+        return springDataAdminInvitationRepository.expire(academyId, invitationId, expiresAt, now) == 1;
     }
 }
