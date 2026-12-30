@@ -5,7 +5,6 @@ import deachanPJ.deachan.global.error.InvalidField;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.List;
@@ -47,15 +46,22 @@ class SeatLayoutTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"é1, e1", "１, 1"})
-    @DisplayName("악센트나 전각 숫자만 다른 번호도 중복으로 보고 두 칸을 모두 알려 준다")
-    void similarNumbers_listsBothCells(String first, String second) {
-        InvalidLayoutException e = validate(9, 9,
-                cell(1, 1, CellType.SEAT, first), cell(1, 2, CellType.SEAT, second));
+    @ValueSource(strings = {"é1", "１", "が1", "①", "가1", "1 2", "A_1", "123456789012345678901"})
+    @DisplayName("영문·숫자·하이픈이 아닌 글자가 있거나 20자를 넘는 좌석 번호는 거절한다")
+    void seatNumber_notAllowed(String number) {
+        InvalidLayoutException e = validate(9, 9, cell(1, 1, CellType.SEAT, number));
 
-        assertThat(code(e)).isEqualTo("DUPLICATE_SEAT_NUMBER");
-        assertThat(errors(e)).extracting(InvalidField::field)
-                .containsExactly("layout.cells[0]", "layout.cells[1]");
+        assertThat(code(e)).isEqualTo("INVALID_LAYOUT");
+        assertThat(errors(e)).containsExactly(new InvalidField("layout.cells[0]",
+                "1행 1열: 좌석 번호는 영문·숫자·하이픈(-)으로 20자까지 쓸 수 있습니다"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"12", "A1", "A-1", "12345678901234567890"})
+    @DisplayName("영문·숫자·하이픈으로 된 20자 이하 좌석 번호는 통과한다")
+    void seatNumber_allowed(String number) {
+        assertThatCode(() -> new SeatLayout(9, 9, List.of(cell(1, 1, CellType.SEAT, number))).validate())
+                .doesNotThrowAnyException();
     }
 
     @Test
@@ -116,10 +122,10 @@ class SeatLayoutTest {
     }
 
     @Test
-    @DisplayName("비좌석 칸은 합칠 수 있고 격자 끝까지 닿아도 된다")
+    @DisplayName("비좌석 칸은 합칠 수 있고 격자 끝까지 닿아도 되며 문구도 자유롭다")
     void valid_mergedNonSeatOnEdge() {
         SeatLayout layout = new SeatLayout(9, 9, List.of(
-                new LayoutCell(9, 7, CellType.TV, "TV", 1, 3), cell(1, 1, CellType.SEAT, "1")));
+                new LayoutCell(9, 7, CellType.TV, "앞쪽 TV", 1, 3), cell(1, 1, CellType.SEAT, "1")));
 
         assertThatCode(layout::validate).doesNotThrowAnyException();
     }

@@ -4,7 +4,6 @@ import deachanPJ.deachan.domain.classroom.domain.exception.ClassroomErrorCode;
 import deachanPJ.deachan.domain.classroom.domain.exception.InvalidLayoutException;
 import deachanPJ.deachan.global.error.InvalidField;
 
-import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -12,12 +11,15 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /** 강의실 격자와 칸 목록. 칸은 요청 순서 그대로 보관(오류 위치 cells[i]를 알려 주기 위함) */
 public record SeatLayout(int rows, int cols, List<LayoutCell> cells) {
 
     private static final int MIN_SEATS = 1;
     private static final int MAX_SEATS = 300;
+    // 전각·악센트처럼 DB가 같은 글자로 보는 문자를 막아, 중복을 대소문자만 무시하고 비교할 수 있게 함
+    private static final Pattern SEAT_NUMBER = Pattern.compile("[A-Za-z0-9-]{1,20}");
 
     public SeatLayout {
         cells = List.copyOf(cells);
@@ -46,7 +48,7 @@ public record SeatLayout(int rows, int cols, List<LayoutCell> cells) {
         throwIfAny(ClassroomErrorCode.SEAT_MERGE_NOT_ALLOWED, errors);
     }
 
-    /** 칸당 오류 하나. 격자 밖 → 겹침 → 좌석 번호 없음 순서 */
+    /** 칸당 오류 하나. 격자 밖 → 겹침 → 좌석 번호 없음 → 허용하지 않는 좌석 번호 순서 */
     private void rejectInvalidCells() {
         List<InvalidField> errors = new ArrayList<>();
         Set<Integer> overlapped = findOverlappedCells();
@@ -58,6 +60,8 @@ public record SeatLayout(int rows, int cols, List<LayoutCell> cells) {
                 errors.add(cellError(i, "다른 칸과 겹칩니다"));
             } else if (cell.isSeat() && cell.label() == null) {
                 errors.add(cellError(i, "좌석 번호가 없습니다"));
+            } else if (cell.isSeat() && !SEAT_NUMBER.matcher(cell.label()).matches()) {
+                errors.add(cellError(i, "좌석 번호는 영문·숫자·하이픈(-)으로 20자까지 쓸 수 있습니다"));
             }
         }
         throwIfAny(ClassroomErrorCode.INVALID_LAYOUT, errors);
@@ -101,12 +105,13 @@ public record SeatLayout(int rows, int cols, List<LayoutCell> cells) {
         }
     }
 
+    /** DB가 a1과 A1을 같은 번호로 보므로 대소문자를 무시하고 비교 */
     private void rejectDuplicateSeatNumbers() {
         Map<String, List<Integer>> indexesByNumber = new LinkedHashMap<>();
         for (int i = 0; i < cells.size(); i++) {
             if (cells.get(i).isSeat()) {
                 indexesByNumber.computeIfAbsent(
-                        comparisonKey(cells.get(i).label()), key -> new ArrayList<>()).add(i);
+                        cells.get(i).label().toUpperCase(Locale.ROOT), key -> new ArrayList<>()).add(i);
             }
         }
         List<Integer> duplicated = indexesByNumber.values().stream()
@@ -121,13 +126,6 @@ public record SeatLayout(int rows, int cols, List<LayoutCell> cells) {
                 .toList();
         throw new InvalidLayoutException(ClassroomErrorCode.DUPLICATE_SEAT_NUMBER,
                 cells.get(duplicated.getFirst()).label() + "번 좌석이 두 개입니다", errors);
-    }
-
-    /** DB가 같은 번호로 보는 대소문자(a1, A1), 악센트(é1, e1), 전각(１, 1) 차이를 없앤 비교용 값 */
-    private String comparisonKey(String seatNumber) {
-        return Normalizer.normalize(seatNumber, Normalizer.Form.NFKD)
-                .replaceAll("\\p{InCombiningDiacriticalMarks}", "")
-                .toUpperCase(Locale.ROOT);
     }
 
     private InvalidField cellError(int index, String reason) {

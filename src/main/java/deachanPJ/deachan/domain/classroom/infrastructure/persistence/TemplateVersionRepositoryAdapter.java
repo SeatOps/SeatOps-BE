@@ -1,13 +1,9 @@
 package deachanPJ.deachan.domain.classroom.infrastructure.persistence;
 
-import deachanPJ.deachan.domain.classroom.domain.exception.ClassroomErrorCode;
-import deachanPJ.deachan.domain.classroom.domain.exception.InvalidLayoutException;
 import deachanPJ.deachan.domain.classroom.domain.model.Seat;
 import deachanPJ.deachan.domain.classroom.domain.model.TemplateVersion;
 import deachanPJ.deachan.domain.classroom.domain.repository.TemplateVersionRepository;
-import deachanPJ.deachan.global.error.InvalidField;
 import lombok.RequiredArgsConstructor;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -40,7 +36,6 @@ public class TemplateVersionRepositoryAdapter implements TemplateVersionReposito
         return toDomain(saved, saveSeats(saved, version.seats()));
     }
 
-    // が1과 か1처럼 DB만 같은 번호로 보는 드문 경우. 어느 칸인지 알 수 없어 칸 목록 전체를 오류 위치로 알림
     private List<SeatJpaEntity> saveSeats(TemplateVersionJpaEntity version, List<Seat> seats) {
         List<SeatJpaEntity> entities = seats.stream()
                 .map(seat -> SeatJpaEntity.builder()
@@ -51,13 +46,7 @@ public class TemplateVersionRepositoryAdapter implements TemplateVersionReposito
                         .colIdx(seat.col())
                         .build())
                 .toList();
-        try {
-            return springDataSeatRepository.saveAllAndFlush(entities);
-        } catch (DataIntegrityViolationException e) {
-            ClassroomErrorCode errorCode = ClassroomErrorCode.DUPLICATE_SEAT_NUMBER;
-            throw new InvalidLayoutException(errorCode, errorCode.getMessage(),
-                    List.of(new InvalidField("layout.cells", errorCode.getMessage())));
-        }
+        return springDataSeatRepository.saveAllAndFlush(entities);
     }
 
     @Override
