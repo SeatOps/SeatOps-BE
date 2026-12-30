@@ -2,7 +2,9 @@ package deachanPJ.deachan.global.config;
 
 import deachanPJ.deachan.domain.auth.application.usecase.AcademySwitchUseCase;
 import deachanPJ.deachan.domain.auth.presentation.api.AcademySwitchController;
+import deachanPJ.deachan.domain.course.application.usecase.InstructorUseCase;
 import deachanPJ.deachan.domain.course.application.usecase.SubjectUseCase;
+import deachanPJ.deachan.domain.course.presentation.api.InstructorController;
 import deachanPJ.deachan.domain.course.presentation.api.SubjectController;
 import deachanPJ.deachan.support.WebMvcTestSupport;
 import org.junit.jupiter.api.DisplayName;
@@ -30,7 +32,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * API 문서는 로그인 없이 GET으로만 열리고, 컨트롤러가 받는 로그인 사용자는 문서에 파라미터로 드러나지 않는다.
  * 전체 앱 대신 컨트롤러·시큐리티·springdoc만 띄운다.
  */
-@WebMvcTest({SubjectController.class, AcademySwitchController.class})
+@WebMvcTest({SubjectController.class, InstructorController.class, AcademySwitchController.class})
 @ImportAutoConfiguration({SpringDocConfiguration.class, SpringDocConfigProperties.class,
         SpringDocWebMvcConfiguration.class, SwaggerConfig.class,
         SwaggerUiConfigProperties.class, SwaggerUiOAuthProperties.class})
@@ -39,6 +41,9 @@ class OpenApiDocsTest extends WebMvcTestSupport {
 
     @MockitoBean
     SubjectUseCase subjectUseCase;
+
+    @MockitoBean
+    InstructorUseCase instructorUseCase;
 
     @MockitoBean
     AcademySwitchUseCase academySwitchUseCase;
@@ -52,6 +57,10 @@ class OpenApiDocsTest extends WebMvcTestSupport {
                 .andExpect(jsonPath("$.paths['/api/subjects'].get").exists())
                 .andExpect(jsonPath("$.paths['/api/subjects/{subjectId}'].patch").exists())
                 .andExpect(jsonPath("$.paths['/api/subjects/{subjectId}'].delete").exists())
+                .andExpect(jsonPath("$.paths['/api/instructors'].post.summary").value("강사 등록 (ADM-21)"))
+                .andExpect(jsonPath("$.paths['/api/instructors'].get.summary").value("강사 목록 조회 (ADM-22)"))
+                .andExpect(jsonPath("$.paths['/api/instructors'].post.responses['409'].content['application/json'].schema['$ref']")
+                        .value("#/components/schemas/GlobalApiErrorResponse"))
                 .andExpect(jsonPath("$.components.securitySchemes.bearerAuth.scheme").value("bearer"));
     }
 

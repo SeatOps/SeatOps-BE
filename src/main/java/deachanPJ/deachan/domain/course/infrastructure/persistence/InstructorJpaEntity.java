@@ -28,4 +28,11 @@ public class InstructorJpaEntity extends SoftDeleteEntity {
 
     @Column(name = "name", nullable = false, length = 30)
     private String name;
+
+    public static InstructorJpaEntity create(Long academyId, String name) {
+        InstructorJpaEntity entity = new InstructorJpaEntity();
+        entity.academyId = academyId;
+        entity.name = name;
+        return entity;
+    }
 }
