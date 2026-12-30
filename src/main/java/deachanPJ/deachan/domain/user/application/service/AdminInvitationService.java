@@ -40,7 +40,7 @@ public class AdminInvitationService implements AdminInvitationUseCase {
     private final ApplicationEventPublisher eventPublisher;
     private final Clock clock;
 
-    /** 초대 저장 후 메일 이벤트 발행. 같은 사람 재초대는 재발송 처리 */
+    /** 초대 저장 후 메일 이벤트 발행. 같은 학원·아이디 재초대는 재발송 처리 */
     @Override
     @Transactional
     public InviteAdminResult invite(InviteAdminCommand command) {
@@ -55,9 +55,10 @@ public class AdminInvitationService implements AdminInvitationUseCase {
         if (userRepository.existsByEmail(academyId, command.email())) {
             throw new ConflictException(UserErrorCode.EMAIL_DUPLICATED);
         }
-        // 이 아이디의 유효 초대가 모두 같은 사람 것일 때만 재발송 허용 (빈 목록이면 첫 초대)
+        // 이 아이디의 유효 초대가 모두 같은 학원 것일 때만 재발송 허용 (빈 목록이면 첫 초대)
+        // 이메일 오타를 바로 고쳐 보낼 수 있도록 이메일은 비교 제외
         List<AdminInvitation> previous = adminInvitationRepository.findValidByUsername(command.username(), now);
-        if (!previous.stream().allMatch(invitation -> invitation.isSamePerson(academyId, command.email()))) {
+        if (!previous.stream().allMatch(invitation -> invitation.getAcademyId().equals(academyId))) {
             throw new ConflictException(UserErrorCode.LOGIN_ID_DUPLICATED);
         }
         // 옛 링크 무효화 (삭제 대신 만료 처리로 기록 보존)
