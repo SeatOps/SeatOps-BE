@@ -54,6 +54,9 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/prometheus").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/join-codes/{joinCode}").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/admin-invitations/accept").permitAll()
+                        // API 문서 화면과 문서 JSON만 연다. 운영은 springdoc을 꺼 두어 404다
+                        .requestMatchers(HttpMethod.GET,
+                                "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs", "/v3/api-docs/**").permitAll()
                         .anyRequest().authenticated())
                 .exceptionHandling(exception -> exception
                         .authenticationEntryPoint(new RestAuthenticationEntryPoint(errorResponseFactory))

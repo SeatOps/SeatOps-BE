@@ -34,6 +34,7 @@ public class TenantFixture {
 
     public void deleteAll() {
         for (String table : new String[]{"audit_log", "admin_invitation",
+                "course", "instructor", "subject",
                 "seat", "template_version", "seat_template", "classroom", "users", "academy"}) {
             jdbcTemplate.update("DELETE FROM " + table);
         }

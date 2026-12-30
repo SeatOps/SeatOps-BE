@@ -28,4 +28,15 @@ public class SubjectJpaEntity extends SoftDeleteEntity {
 
     @Column(name = "name", nullable = false, length = 30)
     private String name;
+
+    public static SubjectJpaEntity create(Long academyId, String name) {
+        SubjectJpaEntity entity = new SubjectJpaEntity();
+        entity.academyId = academyId;
+        entity.name = name;
+        return entity;
+    }
+
+    public void rename(String name) {
+        this.name = name;
+    }
 }
