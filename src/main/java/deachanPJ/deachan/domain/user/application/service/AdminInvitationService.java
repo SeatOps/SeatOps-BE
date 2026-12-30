@@ -62,7 +62,14 @@ public class AdminInvitationService implements AdminInvitationUseCase {
             throw new ConflictException(UserErrorCode.LOGIN_ID_DUPLICATED);
         }
         // 옛 링크 무효화 (삭제 대신 만료 처리로 기록 보존)
-        previous.forEach(invitation -> adminInvitationRepository.expire(academyId, invitation.getId(), now));
+        // 그사이 수락됐거나 다른 재초대가 먼저 처리됐으면 거절 (관리자 권한 이중 발급 방지)
+        for (AdminInvitation invitation : previous) {
+            if (!adminInvitationRepository.expire(
+                    academyId, invitation.getId(), invitation.getExpiresAt(), now)) {
+                throw new ConflictException(UserErrorCode.LOGIN_ID_DUPLICATED,
+                        "초대 상태가 방금 바뀌었습니다. 확인 후 다시 시도해 주세요", Map.of());
+            }
+        }
 
         // 원문 토큰은 메일에만 사용, DB에는 해시만 저장
         String token = InvitationToken.generate();

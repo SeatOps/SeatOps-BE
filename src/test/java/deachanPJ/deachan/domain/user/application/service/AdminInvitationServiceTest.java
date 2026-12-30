@@ -100,7 +100,7 @@ class AdminInvitationServiceTest {
                 invitation(1L, 7L, "admin@example.com"), invitation(2L, 8L, "admin@example.com")));
 
         assertCode(() -> service.invite(INVITE), UserErrorCode.LOGIN_ID_DUPLICATED);
-        verify(invitations, never()).expire(any(), any(), any());
+        verify(invitations, never()).expire(any(), any(), any(), any());
     }
 
     @Test
@@ -122,28 +122,41 @@ class AdminInvitationServiceTest {
         // 1번은 이메일을 잘못 적은 초대
         given(invitations.findValidByUsername("ytadmin", NOW)).willReturn(List.of(
                 invitation(1L, 7L, "typo@example.com"), invitation(2L, 7L, "admin@example.com")));
+        given(invitations.expire(any(), any(), any(), any())).willReturn(true);
         givenSaveAssignsId();
 
         assertThat(service.invite(INVITE).resent()).isTrue();
-        verify(invitations).expire(7L, 1L, NOW);
-        verify(invitations).expire(7L, 2L, NOW);
+        verify(invitations).expire(7L, 1L, NOW.plusHours(1), NOW);
+        verify(invitations).expire(7L, 2L, NOW.plusHours(1), NOW);
     }
 
     @Test
     void invite_resendsToNewEmail_whenOnlyEmailDiffers() {
         given(invitations.findValidByUsername("ytadmin", NOW))
                 .willReturn(List.of(invitation(1L, 7L, "typo@example.com")));
+        given(invitations.expire(any(), any(), any(), any())).willReturn(true);
         givenSaveAssignsId();
 
         assertThat(service.invite(INVITE).resent()).isTrue();
 
         ArgumentCaptor<AdminInvitation> saved = ArgumentCaptor.forClass(AdminInvitation.class);
         ArgumentCaptor<AdminInvitedEvent> event = ArgumentCaptor.forClass(AdminInvitedEvent.class);
-        verify(invitations).expire(7L, 1L, NOW);
+        verify(invitations).expire(7L, 1L, NOW.plusHours(1), NOW);
         verify(invitations).save(saved.capture());
         verify(eventPublisher).publishEvent(event.capture());
         assertThat(saved.getValue().getEmail()).isEqualTo("admin@example.com");
         assertThat(event.getValue().email()).isEqualTo("admin@example.com");
+    }
+
+    @Test
+    void invite_throws_whenPreviousAcceptedOrReplacedMeanwhile() {
+        given(invitations.findValidByUsername("ytadmin", NOW))
+                .willReturn(List.of(invitation(1L, 7L, "typo@example.com")));
+        given(invitations.expire(7L, 1L, NOW.plusHours(1), NOW)).willReturn(false);
+
+        assertCode(() -> service.invite(INVITE), UserErrorCode.LOGIN_ID_DUPLICATED);
+        verify(invitations, never()).save(any());
+        verify(eventPublisher, never()).publishEvent(any(Object.class));
     }
 
     @Test
