@@ -19,7 +19,8 @@ REVIEWED_BASES = {"develop", "main"}  # gemini-review.yml의 pull_request.branch
 CODERABBIT_RATE_LIMIT_TITLE = "Review rate limited"
 CODERABBIT_WAIT_SECONDS = 15 * 60
 CODERABBIT_POLL_SECONDS = 30
-MAX_DIFF_CHARS = 200_000
+MAX_SOURCE_DIFF_CHARS = 200_000
+MAX_OTHER_DIFF_CHARS = 40_000
 MAX_OUTPUT_TOKENS = 16384  # Helium의 기본 high 사고 토큰과 JSON 응답에 함께 적용된다.
 MAX_OMITTED_NAMES = 20
 MODEL = "gemini-helium"
@@ -110,26 +111,34 @@ def review_priority(file):
 
 
 def build_diff(files):
+    source_files = []
+    other_files = []
+    for file in sorted(files, key=review_priority):
+        path = file.get("filename", "")
+        if path.startswith("src/") and path.endswith((".java", ".sql")):
+            source_files.append(file)
+        else:
+            other_files.append(file)
+
     included = []
     included_paths = []
     omitted = []
-    size = 0
-    for file in sorted(files, key=review_priority):  # 한도에 걸려도 운영 코드가 먼저 들어가게 한다.
-        path = file.get("filename", "")
-        if not path.startswith("src/") or not path.endswith((".java", ".sql")):
-            continue
-        patch = file.get("patch")
-        if not patch or file.get("status") == "removed":
-            omitted.append(path)
-            continue
-        block = f"File: {path}\nStatus: {file.get('status', 'modified')}\n{patch}\n"
-        next_size = size + len(block) + (1 if included else 0)
-        if next_size > MAX_DIFF_CHARS:
-            omitted.append(path)
-            continue
-        included.append(block)
-        included_paths.append(path)
-        size = next_size
+    for group, limit in ((source_files, MAX_SOURCE_DIFF_CHARS), (other_files, MAX_OTHER_DIFF_CHARS)):
+        size = 0
+        for file in group:
+            path = file.get("filename", "")
+            patch = file.get("patch")
+            if not path or not patch or file.get("status") == "removed":
+                omitted.append(path or "(unknown)")
+                continue
+            block = f"File: {path}\nStatus: {file.get('status', 'modified')}\n{patch}\n"
+            next_size = size + len(block) + (1 if included else 0)
+            if next_size > limit:
+                omitted.append(path)
+                continue
+            included.append(block)
+            included_paths.append(path)
+            size = next_size
     return "\n".join(included), included_paths, omitted
 
 
@@ -191,7 +200,8 @@ def format_omitted(omitted, unlisted):
 
 def format_review(result, paths, omitted, unlisted, sha):
     summary = result["summary"].strip()[:500]
-    lines = ["## Gemini 코드 리뷰", f"검토 커밋: `{sha[:12]}`", "검토 범위: `src/` 하위 Java·SQL 변경", "",
+    lines = ["## Gemini 코드 리뷰", f"검토 커밋: `{sha[:12]}`",
+             "diff 한도: `src/` 하위 Java·SQL 20만 자, 기타 파일 4만 자", "",
              summary or "변경 코드를 검토했습니다.", ""]
     valid_paths = set(paths)
     count = 0
@@ -280,7 +290,7 @@ def main():
     unlisted = max(0, current["changed_files"] - len(files))
     omitted_count = len(omitted) + unlisted
     if not diff:
-        message = "src/ 아래 검토 가능한 Java·SQL 텍스트 diff가 없습니다."
+        message = "검토 가능한 텍스트 diff가 없습니다."
         if omitted_count:
             message = f"검토하지 못했습니다. 크기 제한·바이너리·삭제로 파일 {omitted_count}개가 모두 제외됐습니다. 사람이 확인해야 합니다.\n\n"
             message += "\n".join(format_omitted(omitted, unlisted))

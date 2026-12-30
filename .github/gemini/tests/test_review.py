@@ -66,7 +66,7 @@ class ReviewTests(unittest.TestCase):
         send.assert_called_once()
         sleep.assert_not_called()
 
-    def test_diff_includes_only_java_and_sql_under_src(self):
+    def test_diff_includes_source_code_then_other_text_files(self):
         java = "src/main/java/Cart.java"
         migration = "src/main/resources/db/migration/V100__cart.sql"
         removed = "src/test/java/OldCartTest.java"
@@ -77,36 +77,46 @@ class ReviewTests(unittest.TestCase):
             {"filename": "infra/seed.sql", "patch": "+infra change"},
             {"filename": "src/main/resources/application.yml", "patch": "+config change"},
             {"filename": ".github/workflows/cd.yml", "patch": "+workflow change"},
+            {"filename": "logo.png"},
         ]
         diff, paths, omitted = review.build_diff(files)
-        self.assertEqual(paths, [java, migration])
-        self.assertEqual(omitted, [removed])
+        self.assertEqual(paths, [java, migration, "src/main/resources/application.yml",
+                                 "infra/seed.sql", ".github/workflows/cd.yml"])
+        self.assertEqual(omitted, [removed, "logo.png"])
         self.assertIn("+sql change", diff)
-        self.assertNotIn("+infra change", diff)
-        self.assertNotIn("+config change", diff)
-        self.assertNotIn("+workflow change", diff)
+        self.assertIn("+infra change", diff)
+        self.assertIn("+config change", diff)
+        self.assertIn("+workflow change", diff)
 
-    def test_diff_accepts_more_than_40000_characters_and_caps_at_200000(self):
+    def test_source_and_other_diffs_have_independent_character_limits(self):
         files = [
             {"filename": "src/main/A.java", "patch": "+" * 100_000},
             {"filename": "src/test/ATest.java", "patch": "+" * 99_000},
             {"filename": "src/test/BTest.java", "patch": "+" * 1_000},
+            {"filename": "docker-compose.yml", "patch": "+" * 39_000},
+            {"filename": ".github/workflows/cd.yml", "patch": "+" * 1_000},
         ]
         diff, paths, omitted = review.build_diff(files)
-        self.assertEqual(review.MAX_DIFF_CHARS, 200_000)
-        self.assertEqual(paths, ["src/main/A.java", "src/test/ATest.java"])
-        self.assertEqual(omitted, ["src/test/BTest.java"])
-        self.assertLessEqual(len(diff), 200_000)
+        self.assertEqual(paths, ["src/main/A.java", "src/test/ATest.java", "docker-compose.yml"])
+        self.assertEqual(omitted, ["src/test/BTest.java", ".github/workflows/cd.yml"])
+        self.assertLessEqual(len(diff), 240_000)
+
+    def test_other_diff_cannot_use_unused_source_budget(self):
+        files = [{"filename": "infra/seed.sql", "patch": "+" * 40_000}]
+        diff, paths, omitted = review.build_diff(files)
+        self.assertEqual(diff, "")
+        self.assertEqual(paths, [])
+        self.assertEqual(omitted, ["infra/seed.sql"])
 
     def test_diff_includes_more_than_40_files_within_character_budget(self):
         code = [{"filename": f"src/main/File{i}.java", "patch": "+code"} for i in range(41)]
         config = {"filename": ".github/workflows/cd.yml", "patch": "+config"}
         _, paths, omitted = review.build_diff([config, *code])
-        self.assertEqual(paths, [file["filename"] for file in code])
+        self.assertEqual(paths, [file["filename"] for file in code] + [config["filename"]])
         self.assertEqual(omitted, [])
 
     def test_production_code_is_reviewed_first_when_diff_is_too_large(self):
-        block = "+" * (review.MAX_DIFF_CHARS // 2)
+        block = "+" * (review.MAX_SOURCE_DIFF_CHARS // 2)
         names = ["src/test/ATest.java", "src/main/A.java"]
         _, paths, omitted = review.build_diff([{"filename": name, "patch": block} for name in names])
         self.assertEqual(paths, ["src/main/A.java"])
@@ -284,7 +294,7 @@ class ReviewTests(unittest.TestCase):
 
     def test_summary_explains_when_every_file_is_omitted(self):
         checks = {"check_runs": [self.coderabbit_check("Review rate limited")]}
-        files = [{"filename": "src/main/Big.java", "patch": "+" * (review.MAX_DIFF_CHARS + 1)}]
+        files = [{"filename": "src/main/Big.java", "patch": "+" * (review.MAX_SOURCE_DIFF_CHARS + 1)}]
         with patch.object(review, "api", side_effect=[[], checks, files, self.pr]), \
                 patch.object(review, "review_with_gemini") as gemini:
             self.run_review()
