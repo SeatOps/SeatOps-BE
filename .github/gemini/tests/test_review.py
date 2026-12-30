@@ -308,6 +308,9 @@ class ReviewTests(unittest.TestCase):
         fake_secret = "synthetic-value-for-test"
         cases = [
             {"filename": "src/main/resources/application.yml", "patch": f"+  password: {fake_secret}"},
+            {"filename": "src/main/resources/application.properties", "patch": "+db.password=longIdentifier"},
+            {"filename": "src/main/java/App.java", "patch": '+String password = "longIdentifier";'},
+            {"filename": "src/main/java/App.java", "patch": "+String token = ghp_" + "A" * 36 + ";"},
             {"filename": "src/main/resources/application.yml", "patch": f"-  password: '{fake_secret}'"},
             {"filename": "src/main/resources/application.yml", "patch": f"+  password: ${{DB_PASSWORD:{fake_secret}}}"},
             {"filename": "src/main/resources/application.yml", "patch": '+  client-secret: "synthetic passphrase"'},
@@ -351,7 +354,8 @@ class ReviewTests(unittest.TestCase):
 
     def test_rate_limited_pr_calls_gemini_and_posts_head_marker(self):
         checks = {"check_runs": [self.coderabbit_check("Review rate limited")]}
-        files = [{"filename": "src/main/A.java", "patch": "+bug"}]
+        files = [{"filename": "src/main/A.java",
+                  "patch": " this.password = password;\n+String token = refreshToken;\n+token = values.refreshToken;"}]
         result = {"summary": "검토 완료", "findings": []}
         with patch.object(review, "api", side_effect=[[], checks, files, self.pr, self.pr]), \
                 patch.object(review, "review_with_gemini", return_value=result) as gemini, \

@@ -42,10 +42,11 @@ CREDENTIAL_PATTERN = re.compile(
 )
 SECRET_ASSIGNMENT = re.compile(
     r"""(?im)\b(?:[\w.-]+[_.-])?(?:password|passwd|pwd|secret|api[-_]?key|"""
-    r"""access[-_]?token|refresh[-_]?token|client[-_]?secret|private[-_]?key|token)["']?[ \t]*[:=][ \t]*"""
+    r"""access[-_]?token|refresh[-_]?token|client[-_]?secret|private[-_]?key|token)["']?[ \t]*([:=])[ \t]*"""
     r"""(?:"([^"\n]+)"|'([^'\n]+)'|([^\s,;#]+))"""
 )
 SECRET_REFERENCE = re.compile(r"\$\{[A-Za-z_]\w*(?::[-+]?(.*))?\}")
+JAVA_REFERENCE = re.compile(r"[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*")
 SECRET_PLACEHOLDERS = {"changeme", "change-me", "placeholder", "redacted", "your-api-key", "your_api_key"}
 
 
@@ -217,9 +218,13 @@ def has_sensitive_change(files):
         patch = file.get("patch") or ""
         if CREDENTIAL_PATTERN.search(patch):
             return True
+        java_source = file.get("filename", "").endswith(".java")
         for match in SECRET_ASSIGNMENT.finditer(patch):
-            quoted_value = match[1] or match[2]
-            value = quoted_value or match[3]
+            separator, double_quoted, single_quoted, bare_value = match.groups()
+            quoted_value = double_quoted or single_quoted
+            if java_source and separator == "=" and bare_value and JAVA_REFERENCE.fullmatch(bare_value):
+                continue
+            value = quoted_value or bare_value
             reference = SECRET_REFERENCE.fullmatch(value)
             if reference:
                 value = reference[1] or ""
