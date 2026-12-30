@@ -8,7 +8,7 @@
 `develop`·`main` 대상 같은 저장소 PR을 열거나 다시 열 때, 커밋을 갱신할 때,
 초안을 검토 준비 상태로 바꿀 때 실행한다. 초안과 fork PR은 건너뛴다.
 
-현재 PR 커밋에서 CodeRabbit 앱이 남긴 최신 검사를 최대 15분 기다린다. 완료된
+현재 PR 커밋에서 CodeRabbit 앱이 남긴 최신 검사를 최대 5분 기다린다. 완료된
 검사 제목이 `Review rate limited`일 때만 Gemini Helium(`gemini-helium`)을 호출한다.
 리뷰 성공, 체험판 요금 오류, 다른 사유로 건너뜀, 검사 누락, 시간 초과는 Actions 실행
 요약에 남긴다. Gemini의 일시적인 5xx 오류는 최대 2회 재시도하며, 429는 실행 실패로

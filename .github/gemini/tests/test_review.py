@@ -157,14 +157,24 @@ class ReviewTests(unittest.TestCase):
             {**check, "name": "Other check"},
         ]
         with patch.object(review, "api", return_value={"check_runs": impostors}), \
-                patch.object(review.time, "monotonic", side_effect=[0, review.CODERABBIT_WAIT_SECONDS]):
+                patch.object(review.time, "monotonic", side_effect=[0, 0, 300]):
             self.assertEqual(review.wait_for_coderabbit("owner/repo", "a" * 40, "token"), "검사 없음")
 
     def test_pending_check_times_out(self):
         check = {**self.coderabbit_check("Review rate limited"), "status": "queued"}
-        with patch.object(review, "api", return_value={"check_runs": [check]}), \
-                patch.object(review.time, "monotonic", side_effect=[0, review.CODERABBIT_WAIT_SECONDS]):
+        with patch.object(review, "api", return_value={"check_runs": [check]}) as get, \
+                patch.object(review.time, "monotonic", side_effect=[0, 0, 295, 300]), \
+                patch.object(review.time, "sleep") as sleep:
             self.assertEqual(review.wait_for_coderabbit("owner/repo", "a" * 40, "token"), "검사 완료 대기 시간 초과")
+        get.assert_called_once()
+        sleep.assert_called_once_with(5)
+
+    def test_rate_limit_result_at_deadline_does_not_trigger_review(self):
+        check = self.coderabbit_check("Review rate limited")
+        with patch.object(review, "api", return_value={"check_runs": [check]}) as get, \
+                patch.object(review.time, "monotonic", side_effect=[0, 295, 300]):
+            self.assertEqual(review.wait_for_coderabbit("owner/repo", "a" * 40, "token"), "검사 완료 대기 시간 초과")
+        self.assertEqual(get.call_args.kwargs["timeout"], 5)
 
     @staticmethod
     def coderabbit_check(title):

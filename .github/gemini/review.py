@@ -17,8 +17,9 @@ MARKER = "<!-- gemini-code-review-lab:"
 COMMENT_AUTHOR = "github-actions[bot]"  # GITHUB_TOKEN으로 남긴 댓글의 작성자
 REVIEWED_BASES = {"develop", "main"}  # gemini-review.yml의 pull_request.branches와 같아야 한다.
 CODERABBIT_RATE_LIMIT_TITLE = "Review rate limited"
-CODERABBIT_WAIT_SECONDS = 15 * 60
+CODERABBIT_WAIT_SECONDS = 5 * 60
 CODERABBIT_POLL_SECONDS = 30
+HTTP_TIMEOUT_SECONDS = 45
 MAX_SOURCE_DIFF_CHARS = 200_000
 MAX_OTHER_DIFF_CHARS = 40_000
 MAX_OUTPUT_TOKENS = 16384  # Helium의 기본 high 사고 토큰과 JSON 응답에 함께 적용된다.
@@ -28,7 +29,8 @@ RULES_DIR = Path(__file__).resolve().parent / "rules"
 SEATOPS_REPO = "seatops/seatops-be"
 
 
-def http_json(url, token=None, method="GET", body=None, extra_headers=None, max_retries=0):
+def http_json(url, token=None, method="GET", body=None, extra_headers=None, max_retries=0,
+              timeout=HTTP_TIMEOUT_SECONDS):
     headers = {"Accept": "application/vnd.github+json", "User-Agent": "gemini-code-review-lab"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
@@ -40,7 +42,7 @@ def http_json(url, token=None, method="GET", body=None, extra_headers=None, max_
     req = urllib.request.Request(url, data=data, headers=headers, method=method)
     for attempt in range(max_retries + 1):
         try:
-            with urllib.request.urlopen(req, timeout=45) as response:
+            with urllib.request.urlopen(req, timeout=timeout) as response:
                 payload = response.read()
             return json.loads(payload) if payload else {}
         except urllib.error.HTTPError as exc:
@@ -54,15 +56,23 @@ def http_json(url, token=None, method="GET", body=None, extra_headers=None, max_
             raise RuntimeError(f"HTTP {exc.code} from {urllib.parse.urlsplit(url).netloc}: {detail}") from exc
 
 
-def api(repo, path, token):
-    return http_json(f"{API}/repos/{repo}/{path}", token=token)
+def api(repo, path, token, *, timeout=HTTP_TIMEOUT_SECONDS):
+    return http_json(f"{API}/repos/{repo}/{path}", token=token, timeout=timeout)
 
 
 def wait_for_coderabbit(repo, sha, token):
     deadline = time.monotonic() + CODERABBIT_WAIT_SECONDS
     path = f"commits/{sha}/check-runs?check_name=CodeRabbit&filter=all&per_page=100"
-    while True:
-        runs = api(repo, path, token)["check_runs"]
+    check = None
+    while (remaining := deadline - time.monotonic()) > 0:
+        try:
+            runs = api(repo, path, token, timeout=min(HTTP_TIMEOUT_SECONDS, remaining))["check_runs"]
+        except (TimeoutError, urllib.error.URLError) as error:
+            timed_out = isinstance(error, TimeoutError) or isinstance(error.reason, TimeoutError)
+            if not timed_out or time.monotonic() < deadline:
+                raise
+            return "검사 완료 대기 시간 초과"
+
         checks = (
             run for run in runs
             if run["name"] == "CodeRabbit"
@@ -70,13 +80,13 @@ def wait_for_coderabbit(repo, sha, token):
             and run["head_sha"] == sha
         )
         check = max(checks, key=lambda run: run["id"], default=None)
-        if check and check["status"] == "completed":
-            return (check.get("output") or {}).get("title") or "제목 없는 완료 검사"
-
         remaining = deadline - time.monotonic()
         if remaining <= 0:
-            return "검사 완료 대기 시간 초과" if check else "검사 없음"
+            break
+        if check and check["status"] == "completed":
+            return (check.get("output") or {}).get("title") or "제목 없는 완료 검사"
         time.sleep(min(CODERABBIT_POLL_SECONDS, remaining))
+    return "검사 완료 대기 시간 초과" if check else "검사 없음"
 
 
 def reviewable_pr(pr, repo):
