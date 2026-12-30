@@ -1,39 +1,39 @@
 name: Gemini code review
 
 on:
-  push:
-    branches: ['**']
   pull_request:
     branches: [develop, main]
     types: [opened, reopened, synchronize, ready_for_review]
 
 permissions:
+  checks: read
   contents: read
   pull-requests: write
 
 # 같은 커밋을 동시에 검토하면 댓글이 중복되므로 차례로 실행한다.
 concurrency:
-  group: gemini-review-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}-${{ github.event.pull_request.head.sha || github.sha }}
+  group: gemini-review-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
   cancel-in-progress: false
 
 jobs:
   review:
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    if: "!github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository"
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 20
     steps:
-      # PR의 코드는 실행하지 않는다. PR 대상 커밋 또는 보호된 develop의 리뷰어만 사용한다.
+      # PR 대상 커밋의 리뷰어만 실행한다.
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || 'develop' }}
+          ref: ${{ github.event.pull_request.base.sha }}
           persist-credentials: false
       - name: Review changed code
         run: |
-          if [ -f .github/gemini/review.py ]; then
+          # 대상 브랜치에 대체 리뷰가 도입되기 전에는 기존 리뷰어를 호출하지 않는다.
+          if grep -q '^def wait_for_coderabbit(' .github/gemini/review.py 2>/dev/null; then
             python3 -m unittest discover -s .github/gemini/tests -v
             python3 .github/gemini/review.py
           else
-            echo "첫 도입 PR: 대상 브랜치에 리뷰어가 아직 없어 병합 후부터 실행합니다." >> "$GITHUB_STEP_SUMMARY"
+            echo "대상 브랜치에 CodeRabbit 대체 리뷰가 도입된 뒤 실행합니다." >> "$GITHUB_STEP_SUMMARY"
           fi
         env:
           GITHUB_TOKEN: ${{ github.token }}

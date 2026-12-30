@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Review GitHub PR or push diffs with Gemini; never execute reviewed code."""
+"""Use Gemini to review a GitHub PR when CodeRabbit is rate limited."""
 
 import json
 import os
@@ -16,12 +16,14 @@ API = "https://api.github.com"
 MARKER = "<!-- gemini-code-review-lab:"
 COMMENT_AUTHOR = "github-actions[bot]"  # GITHUB_TOKEN으로 남긴 댓글의 작성자
 REVIEWED_BASES = {"develop", "main"}  # gemini-review.yml의 pull_request.branches와 같아야 한다.
-NEW_BRANCH_BASE = "develop"
+CODERABBIT_RATE_LIMIT_TITLE = "Review rate limited"
+CODERABBIT_WAIT_SECONDS = 15 * 60
+CODERABBIT_POLL_SECONDS = 30
 MAX_FILES = 40
 MAX_DIFF_CHARS = 40000
-MAX_OUTPUT_TOKENS = 8192  # 사고 토큰도 포함된다. 부족하면 응답이 잘려 검토 전체가 실패한다.
+MAX_OUTPUT_TOKENS = 16384  # Helium의 기본 high 사고 토큰과 JSON 응답에 함께 적용된다.
 MAX_OMITTED_NAMES = 20
-MODEL = "gemini-3.5-flash-lite"
+MODEL = "gemini-helium"
 RULES_DIR = Path(__file__).resolve().parent / "rules"
 SEATOPS_REPO = "seatops/seatops-be"
 
@@ -56,45 +58,52 @@ def api(repo, path, token):
     return http_json(f"{API}/repos/{repo}/{path}", token=token)
 
 
-def collect_changes(event_name, event, repo, token):
-    if event_name == "pull_request":
-        pr = event["pull_request"]
-        if pr.get("draft"):
-            return None
-        number = pr["number"]
-        sha = pr["head"]["sha"]
-        files = []
-        for page in range(1, 6):
-            batch = api(repo, f"pulls/{number}/files?per_page=100&page={page}", token)
-            files.extend(batch)
-            if len(batch) < 100:
-                break
-        # 파일 목록은 현재 PR 기준이므로, 조회 중 새 push가 왔으면 그 이벤트에 검토를 맡긴다.
-        current = api(repo, f"pulls/{number}", token)
-        if current["head"]["sha"] != sha:
-            return None
-        unlisted = max(0, current["changed_files"] - len(files))
-        return {"kind": "pr", "number": number, "sha": sha, "files": files, "unlisted": unlisted}
+def wait_for_coderabbit(repo, sha, token):
+    deadline = time.monotonic() + CODERABBIT_WAIT_SECONDS
+    path = f"commits/{sha}/check-runs?check_name=CodeRabbit&filter=all&per_page=100"
+    while True:
+        runs = api(repo, path, token)["check_runs"]
+        checks = (
+            run for run in runs
+            if run["name"] == "CodeRabbit"
+            and (run.get("app") or {}).get("slug") == "coderabbitai"
+            and run["head_sha"] == sha
+        )
+        check = max(checks, key=lambda run: run["id"], default=None)
+        if check and check["status"] == "completed":
+            return (check.get("output") or {}).get("title") or "제목 없는 완료 검사"
 
-    if event_name == "push":
-        ref = event.get("ref", "")
-        if not ref.startswith("refs/heads/"):
-            return None
-        branch = ref.removeprefix("refs/heads/")
-        owner = repo.split("/", 1)[0]
-        head = urllib.parse.quote(f"{owner}:{branch}", safe="")
-        if event.get("deleted"):
-            return None
-        open_prs = api(repo, f"pulls?state=open&head={head}", token)
-        if any(pr["base"]["ref"] in REVIEWED_BASES for pr in open_prs):
-            return None  # The PR event reviews this branch's new head instead.
-        before, after = event["before"], event["after"]
-        if before == "0" * 40:
-            before = NEW_BRANCH_BASE  # 새 브랜치는 직전 커밋이 없어 develop과 갈라진 지점부터 본다.
-        compare = api(repo, f"compare/{before}...{after}?per_page=100", token)
-        return {"kind": "push", "number": None, "sha": after, "files": compare.get("files", []), "unlisted": 0}
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return "검사 완료 대기 시간 초과" if check else "검사 없음"
+        time.sleep(min(CODERABBIT_POLL_SECONDS, remaining))
 
-    raise ValueError(f"Unsupported event: {event_name}")
+
+def reviewable_pr(pr, repo):
+    head_repo = pr["head"].get("repo") or {}
+    return (
+        pr["state"] == "open"
+        and not pr["draft"]
+        and pr["base"]["ref"] in REVIEWED_BASES
+        and head_repo.get("full_name", "").casefold() == repo.casefold()
+    )
+
+
+def current_pr(repo, number, sha, token):
+    pr = api(repo, f"pulls/{number}", token)
+    if pr["head"]["sha"] == sha and reviewable_pr(pr, repo):
+        return pr
+    return None
+
+
+def list_pr_files(repo, number, token):
+    files = []
+    for page in range(1, 6):
+        batch = api(repo, f"pulls/{number}/files?per_page=100&page={page}", token)
+        files.extend(batch)
+        if len(batch) < 100:
+            break
+    return files
 
 
 def review_priority(file):
@@ -157,7 +166,7 @@ def review_with_gemini(diff, key, repo):
         method="POST",
         body={
             "contents": [{"parts": [{"text": prompt}]}],
-            "generationConfig": {"responseMimeType": "application/json", "temperature": 0, "maxOutputTokens": MAX_OUTPUT_TOKENS},
+            "generationConfig": {"responseMimeType": "application/json", "maxOutputTokens": MAX_OUTPUT_TOKENS},
         },
         extra_headers={"x-goog-api-key": key},
         max_retries=2,
@@ -234,36 +243,57 @@ def append_summary(text):
 
 
 def main():
-    event_name = os.environ["GITHUB_EVENT_NAME"]
+    if os.environ["GITHUB_EVENT_NAME"] != "pull_request":
+        append_summary("Gemini 검토 미실행: PR 이벤트만 검토합니다.")
+        return 0
+
     event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
+    pr = event["pull_request"]
     repo = os.environ["GITHUB_REPOSITORY"]
-    token = os.environ["GITHUB_TOKEN"]
+    if not reviewable_pr(pr, repo):
+        append_summary("Gemini 검토 미실행: 같은 저장소의 develop 또는 main 대상 일반 PR만 검토합니다.")
+        return 0
+
     key = os.environ.get("GEMINI_API_KEY", "")
     if not key:
         append_summary("Gemini 검토 미실행: GEMINI_API_KEY 저장소 Secret을 등록해야 합니다.")
         return 0
-    change = collect_changes(event_name, event, repo, token)
-    if change is None:
-        append_summary("검토 대상 없음: 초안 PR, 삭제된 브랜치, 새 커밋이 올라온 PR 또는 열린 PR에서 처리할 push입니다.")
-        return 0
-    if change["kind"] == "pr" and existing_comment(repo, change["number"], change["sha"], token):
+    token = os.environ["GITHUB_TOKEN"]
+    number = pr["number"]
+    sha = pr["head"]["sha"]
+    if existing_comment(repo, number, sha, token):
         append_summary("이 커밋은 이미 PR에 검토 댓글을 남겼습니다.")
         return 0
-    diff, paths, omitted = build_diff(change["files"])
-    omitted_count = len(omitted) + change["unlisted"]
+
+    title = wait_for_coderabbit(repo, sha, token)
+    if title != CODERABBIT_RATE_LIMIT_TITLE:
+        append_summary(f"Gemini 검토 미실행: CodeRabbit 결과는 {title!r}입니다.")
+        return 0
+
+    files = list_pr_files(repo, number, token)
+    diff, paths, omitted = build_diff(files)
+    # 파일 API는 현재 PR의 diff를 반환하므로 Gemini 호출 직전에 head를 확인한다.
+    current = current_pr(repo, number, sha, token)
+    if current is None:
+        append_summary("Gemini 검토 미실행: 대기 중 PR 상태 또는 커밋이 변경됐습니다.")
+        return 0
+    unlisted = max(0, current["changed_files"] - len(files))
+    omitted_count = len(omitted) + unlisted
     if not diff:
         message = "검토 가능한 텍스트 diff가 없습니다."
         if omitted_count:
             message = f"검토하지 못했습니다. 크기 제한·바이너리·삭제로 파일 {omitted_count}개가 모두 제외됐습니다. 사람이 확인해야 합니다.\n\n"
-            message += "\n".join(format_omitted(omitted, change["unlisted"]))
+            message += "\n".join(format_omitted(omitted, unlisted))
         append_summary(message)
         return 0
     result = review_with_gemini(diff, key, repo)
-    review = format_review(result, paths, omitted, change["unlisted"], change["sha"])
+    review = format_review(result, paths, omitted, unlisted, sha)
     append_summary(review)
-    if change["kind"] == "pr":
-        body = review + f"\n\n{MARKER}{change['sha']} -->"
-        http_json(f"{API}/repos/{repo}/issues/{change['number']}/comments", token=token, method="POST", body={"body": body})
+    if current_pr(repo, number, sha, token) is None:
+        append_summary("Gemini 댓글 미게시: 모델 응답을 기다리는 동안 PR 상태 또는 커밋이 변경됐습니다.")
+        return 0
+    body = review + f"\n\n{MARKER}{sha} -->"
+    http_json(f"{API}/repos/{repo}/issues/{number}/comments", token=token, method="POST", body={"body": body})
 
 
 if __name__ == "__main__":

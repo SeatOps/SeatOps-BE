@@ -42,6 +42,7 @@ class ReviewTests(unittest.TestCase):
         self.assertIn("seat-guard:", prompt)
         self.assertIn("<untrusted_diff>", prompt)
         self.assertIn("sample/hello.py", prompt)
+        self.assertTrue(request.call_args.args[0].endswith("/gemini-helium:generateContent"))
         self.assertEqual(request.call_args.kwargs["max_retries"], 2)
 
     def test_gemini_request_retries_temporary_server_errors(self):
@@ -90,68 +91,52 @@ class ReviewTests(unittest.TestCase):
         self.assertNotIn(f"`f{review.MAX_OMITTED_NAMES}.md`", text)
         self.assertIn("- 외 5개", text)
 
-    def test_pr_uses_head_sha_and_lists_changed_files(self):
-        event = {"pull_request": {"number": 7, "draft": False, "head": {"sha": "a" * 40}}}
-        files = [{"filename": "sample/cart.py", "patch": "+bug"}]
-        current = {"head": {"sha": "a" * 40}, "changed_files": 1}
-        with patch.object(review, "api", side_effect=[files, current]) as get:
-            change = review.collect_changes("pull_request", event, "owner/repo", "token")
-        self.assertEqual((change["kind"], change["number"], change["sha"]), ("pr", 7, "a" * 40))
-        self.assertEqual(change["unlisted"], 0)
-        self.assertIn("pulls/7/files", get.call_args_list[0].args[1])
-
-    def test_pr_is_skipped_when_head_moved_while_listing_files(self):
-        event = {"pull_request": {"number": 7, "head": {"sha": "a" * 40}}}
-        current = {"head": {"sha": "b" * 40}, "changed_files": 1}
-        with patch.object(review, "api", side_effect=[[{"filename": "a.py"}], current]):
-            self.assertIsNone(review.collect_changes("pull_request", event, "owner/repo", "token"))
-
-    def test_files_beyond_listing_limit_are_counted(self):
-        event = {"pull_request": {"number": 7, "head": {"sha": "a" * 40}}}
-        current = {"head": {"sha": "a" * 40}, "changed_files": 620}
+    def test_pr_files_are_paginated_up_to_listing_limit(self):
         pages = [[{"filename": "a.py"}] * 100 for _ in range(5)]
-        with patch.object(review, "api", side_effect=[*pages, current]):
-            change = review.collect_changes("pull_request", event, "owner/repo", "token")
-        self.assertEqual(change["unlisted"], 120)
+        with patch.object(review, "api", side_effect=pages) as get:
+            self.assertEqual(len(review.list_pr_files("owner/repo", 7, "token")), 500)
+        self.assertEqual(get.call_count, 5)
+        self.assertEqual(get.call_args.args[1], "pulls/7/files?per_page=100&page=5")
 
-    def test_missing_secret_makes_no_network_call(self):
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "event.json"
-            path.write_text(json.dumps({"ref": "refs/heads/main", "before": "a" * 40, "after": "b" * 40}), encoding="utf-8")
-            env = {
-                "GITHUB_EVENT_NAME": "push", "GITHUB_EVENT_PATH": str(path),
-                "GITHUB_REPOSITORY": "owner/repo", "GITHUB_TOKEN": "token", "GEMINI_API_KEY": "",
-                "GITHUB_STEP_SUMMARY": str(Path(directory) / "summary.md"),
-            }
-            with patch.dict(os.environ, env), patch.object(review, "api") as get:
-                review.main()
-            get.assert_not_called()
-            self.assertIn("미실행", Path(env["GITHUB_STEP_SUMMARY"]).read_text(encoding="utf-8"))
+    def test_waits_for_latest_coderabbit_check(self):
+        older = self.coderabbit_check("Review rate limited")
+        queued = {**older, "id": 2, "status": "in_progress"}
+        finished = {**queued, "status": "completed", "output": {"title": "Finished"}}
+        with patch.object(review, "api", side_effect=[
+            {"check_runs": [older, queued]},
+            {"check_runs": [older, finished]},
+        ]) as get, patch.object(review.time, "sleep") as sleep:
+            self.assertEqual(review.wait_for_coderabbit("owner/repo", "a" * 40, "token"), "Finished")
+        sleep.assert_called_once_with(review.CODERABBIT_POLL_SECONDS)
+        self.assertIn(f"commits/{'a' * 40}/check-runs?", get.call_args.args[1])
 
-    def test_push_with_open_pr_is_reviewed_by_pr_event(self):
-        event = {"ref": "refs/heads/feature/cart", "before": "a" * 40, "after": "b" * 40}
-        with patch.object(review, "api", return_value=[{"number": 1, "base": {"ref": "develop"}}]) as get:
-            self.assertIsNone(review.collect_changes("push", event, "owner/repo", "token"))
-        self.assertIn("owner%3Afeature%2Fcart", get.call_args.args[1])
+    def test_check_from_other_app_commit_or_name_does_not_qualify(self):
+        check = self.coderabbit_check("Review rate limited")
+        impostors = [
+            {**check, "app": {"slug": "other-app"}},
+            {**check, "head_sha": "b" * 40},
+            {**check, "name": "Other check"},
+        ]
+        with patch.object(review, "api", return_value={"check_runs": impostors}), \
+                patch.object(review.time, "monotonic", side_effect=[0, review.CODERABBIT_WAIT_SECONDS]):
+            self.assertEqual(review.wait_for_coderabbit("owner/repo", "a" * 40, "token"), "검사 없음")
 
-    def test_push_is_reviewed_when_open_pr_targets_other_branch(self):
-        event = {"ref": "refs/heads/feature/cart", "before": "a" * 40, "after": "b" * 40}
-        prs = [{"number": 1, "base": {"ref": "feature/integration"}}]
-        with patch.object(review, "api", side_effect=[prs, {"files": [{"filename": "a.py"}]}]):
-            change = review.collect_changes("push", event, "owner/repo", "token")
-        self.assertEqual(change["files"], [{"filename": "a.py"}])
+    def test_pending_check_times_out(self):
+        check = {**self.coderabbit_check("Review rate limited"), "status": "queued"}
+        with patch.object(review, "api", return_value={"check_runs": [check]}), \
+                patch.object(review.time, "monotonic", side_effect=[0, review.CODERABBIT_WAIT_SECONDS]):
+            self.assertEqual(review.wait_for_coderabbit("owner/repo", "a" * 40, "token"), "검사 완료 대기 시간 초과")
 
-    def test_first_push_is_compared_with_develop(self):
-        event = {"ref": "refs/heads/feature/cart", "before": "0" * 40, "after": "b" * 40}
-        with patch.object(review, "api", side_effect=[[], {"files": []}]) as get:
-            self.assertIsNotNone(review.collect_changes("push", event, "owner/repo", "token"))
-        self.assertIn(f"compare/develop...{'b' * 40}", get.call_args.args[1])
-
-    def test_deleted_branch_is_skipped(self):
-        event = {"ref": "refs/heads/feature/cart", "before": "a" * 40, "after": "0" * 40, "deleted": True}
-        with patch.object(review, "api") as get:
-            self.assertIsNone(review.collect_changes("push", event, "owner/repo", "token"))
-        get.assert_not_called()
+    @staticmethod
+    def coderabbit_check(title):
+        return {
+            "id": 1,
+            "name": "CodeRabbit",
+            "status": "completed",
+            "head_sha": "a" * 40,
+            "app": {"slug": "coderabbitai"},
+            "output": {"title": title},
+        }
 
     def test_malformed_gemini_result_is_runtime_error(self):
         for text in ("[]", "{}", '{"summary":"x","findings":{}}'):
@@ -183,23 +168,100 @@ class ReviewTests(unittest.TestCase):
                 with patch.object(review, "api", return_value=[{"user": {"login": login}, "body": body}]):
                     self.assertEqual(review.existing_comment("owner/repo", 7, "a" * 40, "token"), expected)
 
-    def test_summary_explains_when_every_file_is_omitted(self):
-        change = {"kind": "push", "number": None, "sha": "a" * 40, "unlisted": 0,
-                  "files": [{"filename": "big.py", "patch": "+" * (review.MAX_DIFF_CHARS + 1)}]}
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "event.json"
-            path.write_text("{}", encoding="utf-8")
-            summary = Path(directory) / "summary.md"
-            env = {
-                "GITHUB_EVENT_NAME": "push", "GITHUB_EVENT_PATH": str(path), "GITHUB_REPOSITORY": "owner/repo",
-                "GITHUB_TOKEN": "token", "GEMINI_API_KEY": "test-key", "GITHUB_STEP_SUMMARY": str(summary),
-            }
-            with patch.dict(os.environ, env), patch.object(review, "collect_changes", return_value=change), \
+    def setUp(self):
+        directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.pr = {
+            "number": 7,
+            "state": "open",
+            "draft": False,
+            "base": {"ref": "develop"},
+            "head": {"sha": "a" * 40, "repo": {"full_name": "owner/repo"}},
+            "changed_files": 1,
+        }
+        self.event = directory / "event.json"
+        self.summary = directory / "summary.md"
+        self.enterContext(patch.dict(os.environ, {
+            "GITHUB_EVENT_NAME": "pull_request",
+            "GITHUB_EVENT_PATH": str(self.event),
+            "GITHUB_REPOSITORY": "owner/repo",
+            "GITHUB_TOKEN": "test-token",
+            "GEMINI_API_KEY": "test-key",
+            "GITHUB_STEP_SUMMARY": str(self.summary),
+        }))
+
+    def run_review(self):
+        self.event.write_text(json.dumps({"pull_request": self.pr}), encoding="utf-8")
+        return review.main()
+
+    def test_push_draft_fork_and_missing_secret_make_no_network_calls(self):
+        cases = [
+            ("push", {}, {}),
+            ("draft", {"draft": True}, {}),
+            ("fork", {"head": {**self.pr["head"], "repo": {"full_name": "fork/repo"}}}, {}),
+            ("missing secret", {}, {"GEMINI_API_KEY": ""}),
+        ]
+        for case, fields, env in cases:
+            with self.subTest(case=case), patch.dict(self.pr, fields), \
+                    patch.dict(os.environ, env), patch.object(review, "http_json") as request:
+                if case == "push":
+                    os.environ["GITHUB_EVENT_NAME"] = "push"
+                self.assertEqual(self.run_review(), 0)
+                request.assert_not_called()
+
+    def test_other_coderabbit_results_do_not_read_diff_or_call_gemini(self):
+        for title in ("Finished", "Review skipped", "Usage pricing unavailable during trial",
+                      "검사 없음", "검사 완료 대기 시간 초과"):
+            with self.subTest(title=title), patch.object(review, "existing_comment", return_value=False), \
+                    patch.object(review, "wait_for_coderabbit", return_value=title), \
+                    patch.object(review, "list_pr_files") as files, \
                     patch.object(review, "review_with_gemini") as gemini:
-                review.main()
-            gemini.assert_not_called()
-            self.assertIn("파일 1개가 모두 제외", summary.read_text(encoding="utf-8"))
-            self.assertIn("`big.py`", summary.read_text(encoding="utf-8"))
+                self.assertEqual(self.run_review(), 0)
+                files.assert_not_called()
+                gemini.assert_not_called()
+
+    def test_rate_limited_pr_calls_gemini_and_posts_head_marker(self):
+        checks = {"check_runs": [self.coderabbit_check("Review rate limited")]}
+        files = [{"filename": "a.py", "patch": "+bug"}]
+        result = {"summary": "검토 완료", "findings": []}
+        with patch.object(review, "api", side_effect=[[], checks, files, self.pr, self.pr]), \
+                patch.object(review, "review_with_gemini", return_value=result) as gemini, \
+                patch.object(review, "http_json") as post:
+            self.run_review()
+        gemini.assert_called_once()
+        post.assert_called_once()
+        self.assertTrue(post.call_args.args[0].endswith("/issues/7/comments"))
+        self.assertTrue(post.call_args.kwargs["body"]["body"].endswith(f"{review.MARKER}{'a' * 40} -->"))
+
+    def test_existing_review_skips_wait_and_model(self):
+        with patch.object(review, "existing_comment", return_value=True), \
+                patch.object(review, "wait_for_coderabbit") as wait, \
+                patch.object(review, "review_with_gemini") as gemini:
+            self.run_review()
+        wait.assert_not_called()
+        gemini.assert_not_called()
+
+    def test_head_change_prevents_model_call_or_comment(self):
+        checks = {"check_runs": [self.coderabbit_check("Review rate limited")]}
+        files = [{"filename": "a.py", "patch": "+bug"}]
+        moved = {**self.pr, "head": {**self.pr["head"], "sha": "b" * 40}}
+        for current_states, expected_calls in (([moved], 0), ([self.pr, moved], 1)):
+            with self.subTest(expected_calls=expected_calls), \
+                    patch.object(review, "api", side_effect=[[], checks, files, *current_states]), \
+                    patch.object(review, "review_with_gemini", return_value={"summary": "", "findings": []}) as gemini, \
+                    patch.object(review, "http_json") as post:
+                self.assertEqual(self.run_review(), 0)
+                self.assertEqual(gemini.call_count, expected_calls)
+                post.assert_not_called()
+
+    def test_summary_explains_when_every_file_is_omitted(self):
+        checks = {"check_runs": [self.coderabbit_check("Review rate limited")]}
+        files = [{"filename": "big.py", "patch": "+" * (review.MAX_DIFF_CHARS + 1)}]
+        with patch.object(review, "api", side_effect=[[], checks, files, self.pr]), \
+                patch.object(review, "review_with_gemini") as gemini:
+            self.run_review()
+        gemini.assert_not_called()
+        self.assertIn("파일 1개가 모두 제외", self.summary.read_text(encoding="utf-8"))
+        self.assertIn("`big.py`", self.summary.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":
