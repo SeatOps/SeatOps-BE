@@ -4,6 +4,7 @@
 import json
 import os
 import posixpath
+import re
 import sys
 import time
 import urllib.error
@@ -15,11 +16,13 @@ from pathlib import Path
 API = "https://api.github.com"
 MARKER = "<!-- gemini-code-review-lab:"
 COMMENT_AUTHOR = "github-actions[bot]"  # GITHUB_TOKEN으로 남긴 댓글의 작성자
-REVIEWED_BASES = {"develop", "main"}  # gemini-review.yml의 pull_request.branches와 같아야 한다.
+REVIEWED_BASES = {"develop", "main"}  # gemini-review.yml의 pull_request_target.branches와 같아야 한다.
 CODERABBIT_RATE_LIMIT_TITLE = "Review rate limited"
 CODERABBIT_WAIT_SECONDS = 5 * 60
 CODERABBIT_POLL_SECONDS = 30
 HTTP_TIMEOUT_SECONDS = 45
+PR_FILES_PER_PAGE = 100
+PR_FILES_API_LIMIT = 3_000
 MAX_SOURCE_DIFF_CHARS = 200_000
 MAX_OTHER_DIFF_CHARS = 40_000
 MAX_OUTPUT_TOKENS = 16384  # Helium의 기본 high 사고 토큰과 JSON 응답에 함께 적용된다.
@@ -27,6 +30,23 @@ MAX_OMITTED_NAMES = 20
 MODEL = "gemini-helium"
 RULES_DIR = Path(__file__).resolve().parent / "rules"
 SEATOPS_REPO = "seatops/seatops-be"
+SENSITIVE_FILENAMES = {".netrc", ".npmrc", ".pypirc", "credentials.json", "id_ed25519", "id_rsa"}
+SENSITIVE_SUFFIXES = (".key", ".p12", ".pem", ".pfx")
+CREDENTIAL_PATTERN = re.compile(
+    r"-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----"
+    r"|\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{22,})\b"
+    r"|\bAIza[A-Za-z0-9_-]{35}\b|\b(?:AKIA|ASIA)[A-Z0-9]{16}\b"
+    r"|\bxox[baprs]-[A-Za-z0-9-]{12,}"
+    r"|\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}"
+    r"|[a-z][a-z0-9+.-]*://[^/\s:@]+:[^/\s@]+@"
+)
+SECRET_ASSIGNMENT = re.compile(
+    r"""(?im)\b(?:[\w.-]+[_.-])?(?:password|passwd|pwd|secret|api[-_]?key|"""
+    r"""access[-_]?token|refresh[-_]?token|client[-_]?secret|private[-_]?key|token)["']?[ \t]*[:=][ \t]*"""
+    r"""(?:"([^"\n]+)"|'([^'\n]+)'|([^\s,;#]+))"""
+)
+SECRET_REFERENCE = re.compile(r"\$\{[A-Za-z_]\w*(?::[-+]?(.*))?\}")
+SECRET_PLACEHOLDERS = {"changeme", "change-me", "placeholder", "redacted", "your-api-key", "your_api_key"}
 
 
 def http_json(url, token=None, method="GET", body=None, extra_headers=None, max_retries=0,
@@ -52,8 +72,8 @@ def http_json(url, token=None, method="GET", body=None, extra_headers=None, max_
                 exc.close()
                 time.sleep(delay)
                 continue
-            detail = exc.read(400).decode("utf-8", errors="replace")
-            raise RuntimeError(f"HTTP {exc.code} from {urllib.parse.urlsplit(url).netloc}: {detail}") from exc
+            exc.close()
+            raise RuntimeError(f"HTTP {exc.code} from {urllib.parse.urlsplit(url).netloc}") from exc
 
 
 def api(repo, path, token, *, timeout=HTTP_TIMEOUT_SECONDS):
@@ -67,26 +87,52 @@ def wait_for_coderabbit(repo, sha, token):
     while (remaining := deadline - time.monotonic()) > 0:
         try:
             runs = api(repo, path, token, timeout=min(HTTP_TIMEOUT_SECONDS, remaining))["check_runs"]
+            checks = (
+                run for run in runs
+                if run["name"] == "CodeRabbit"
+                and (run.get("app") or {}).get("slug") == "coderabbitai"
+                and run["head_sha"] == sha
+            )
+            check = max(checks, key=lambda run: run["id"], default=None)
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            if check and check["status"] == "completed":
+                return (check.get("output") or {}).get("title") or "제목 없는 완료 검사"
+            title = coderabbit_commit_status(repo, sha, token, check, min(HTTP_TIMEOUT_SECONDS, remaining))
         except (TimeoutError, urllib.error.URLError) as error:
             timed_out = isinstance(error, TimeoutError) or isinstance(error.reason, TimeoutError)
             if not timed_out or time.monotonic() < deadline:
                 raise
             return "검사 완료 대기 시간 초과"
 
-        checks = (
-            run for run in runs
-            if run["name"] == "CodeRabbit"
-            and (run.get("app") or {}).get("slug") == "coderabbitai"
-            and run["head_sha"] == sha
-        )
-        check = max(checks, key=lambda run: run["id"], default=None)
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             break
-        if check and check["status"] == "completed":
-            return (check.get("output") or {}).get("title") or "제목 없는 완료 검사"
+        if title:
+            return title
         time.sleep(min(CODERABBIT_POLL_SECONDS, remaining))
     return "검사 완료 대기 시간 초과" if check else "검사 없음"
+
+
+def coderabbit_commit_status(repo, sha, token, check, timeout):
+    started_at = check.get("started_at") if check else None
+    if check and not started_at:
+        return None
+
+    statuses = api(repo, f"commits/{sha}/statuses?per_page=100", token, timeout=timeout)
+    for status in statuses:  # GitHub는 최신 커밋 상태부터 반환한다.
+        if status["context"] != "CodeRabbit" or (status.get("creator") or {}).get("login") != "coderabbitai[bot]":
+            continue
+        # 이전 리뷰의 최종 상태로 진행 중인 새 검사를 대신 판정하지 않는다.
+        if started_at and status["created_at"] < started_at:
+            return None
+        if status["state"] == "success":
+            return status.get("description") or "설명 없는 완료 상태"
+        if status["state"] in {"error", "failure"}:
+            return "CodeRabbit 커밋 상태 오류"
+        return None
+    return None
 
 
 def reviewable_pr(pr, repo):
@@ -108,10 +154,10 @@ def current_pr(repo, number, sha, token):
 
 def list_pr_files(repo, number, token):
     files = []
-    for page in range(1, 6):
-        batch = api(repo, f"pulls/{number}/files?per_page=100&page={page}", token)
+    for page in range(1, PR_FILES_API_LIMIT // PR_FILES_PER_PAGE + 1):
+        batch = api(repo, f"pulls/{number}/files?per_page={PR_FILES_PER_PAGE}&page={page}", token)
         files.extend(batch)
-        if len(batch) < 100:
+        if len(batch) < PR_FILES_PER_PAGE:
             break
     return files
 
@@ -142,14 +188,14 @@ def build_diff(files):
                 omitted.append(path or "(unknown)")
                 continue
             block = f"File: {path}\nStatus: {file.get('status', 'modified')}\n{patch}\n"
-            next_size = size + len(block) + (1 if included else 0)
+            next_size = size + len(block)
             if next_size > limit:
                 omitted.append(path)
                 continue
             included.append(block)
             included_paths.append(path)
             size = next_size
-    return "\n".join(included), included_paths, omitted
+    return "".join(included), included_paths, omitted
 
 
 def load_review_rules(repo):
@@ -157,6 +203,33 @@ def load_review_rules(repo):
     if repo.casefold() == SEATOPS_REPO:
         rules += "\n\n" + (RULES_DIR / "seatops.md").read_text(encoding="utf-8")
     return rules
+
+
+def has_sensitive_change(files):
+    for file in files:
+        for path in (file.get("filename", ""), file.get("previous_filename", "")):
+            name = posixpath.basename(path).lower()
+            if name in SENSITIVE_FILENAMES or name.endswith(SENSITIVE_SUFFIXES) or CREDENTIAL_PATTERN.search(path):
+                return True
+            if name.startswith(".env") and name != ".env.example":
+                return True
+
+        patch = file.get("patch") or ""
+        if CREDENTIAL_PATTERN.search(patch):
+            return True
+        for match in SECRET_ASSIGNMENT.finditer(patch):
+            quoted_value = match[1] or match[2]
+            value = quoted_value or match[3]
+            reference = SECRET_REFERENCE.fullmatch(value)
+            if reference:
+                value = reference[1] or ""
+            elif value.startswith("${{") or re.fullmatch(r"\$[A-Za-z_]\w*", value):
+                continue
+            if value.lower() in SECRET_PLACEHOLDERS:
+                continue
+            if len(value) >= 8 and (quoted_value or re.fullmatch(r"[A-Za-z0-9_./+!=@:\$-]+", value)):
+                return True
+    return False
 
 
 def review_with_gemini(diff, key, repo):
@@ -263,8 +336,8 @@ def append_summary(text):
 
 
 def main():
-    if os.environ["GITHUB_EVENT_NAME"] != "pull_request":
-        append_summary("Gemini 검토 미실행: PR 이벤트만 검토합니다.")
+    if os.environ["GITHUB_EVENT_NAME"] != "pull_request_target":
+        append_summary("Gemini 검토 미실행: 대상 브랜치의 PR 워크플로에서만 검토합니다.")
         return 0
 
     event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
@@ -274,9 +347,9 @@ def main():
         append_summary("Gemini 검토 미실행: 같은 저장소의 develop 또는 main 대상 일반 PR만 검토합니다.")
         return 0
 
-    key = os.environ.get("GEMINI_API_KEY", "")
+    key = os.environ.get("GEMINI_REVIEW_API_KEY", "")
     if not key:
-        append_summary("Gemini 검토 미실행: GEMINI_API_KEY 저장소 Secret을 등록해야 합니다.")
+        append_summary("Gemini 검토 미실행: gemini-review 환경의 GEMINI_REVIEW_API_KEY가 없습니다.")
         return 0
     token = os.environ["GITHUB_TOKEN"]
     number = pr["number"]
@@ -291,6 +364,9 @@ def main():
         return 0
 
     files = list_pr_files(repo, number, token)
+    if has_sensitive_change(files):
+        append_summary("Gemini 검토 미실행: PR 변경에 비밀 파일 또는 자격 증명 의심 값이 있습니다.")
+        return 0
     diff, paths, omitted = build_diff(files)
     # 파일 API는 현재 PR의 diff를 반환하므로 Gemini 호출 직전에 head를 확인한다.
     current = current_pr(repo, number, sha, token)

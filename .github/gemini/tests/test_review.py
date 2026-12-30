@@ -108,6 +108,15 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(paths, [])
         self.assertEqual(omitted, ["infra/seed.sql"])
 
+    def test_other_diff_at_exact_limit_still_fits_with_source_code(self):
+        header = "File: notes.txt\nStatus: modified\n\n"
+        other = {"filename": "notes.txt", "patch": "+" * (40_000 - len(header))}
+        code = {"filename": "src/main/A.java", "patch": "+code"}
+        diff, paths, omitted = review.build_diff([other, code])
+        self.assertEqual(paths, ["src/main/A.java", "notes.txt"])
+        self.assertEqual(omitted, [])
+        self.assertEqual(len(diff[diff.index("File: notes.txt"):]), 40_000)
+
     def test_diff_includes_more_than_40_files_within_character_budget(self):
         code = [{"filename": f"src/main/File{i}.java", "patch": "+code"} for i in range(41)]
         config = {"filename": ".github/workflows/cd.yml", "patch": "+config"}
@@ -130,12 +139,14 @@ class ReviewTests(unittest.TestCase):
         self.assertNotIn(f"`f{review.MAX_OMITTED_NAMES}.md`", text)
         self.assertIn("- 외 5개", text)
 
-    def test_pr_files_are_paginated_up_to_listing_limit(self):
-        pages = [[{"filename": "a.py"}] * 100 for _ in range(5)]
+    def test_pr_files_are_paginated_beyond_500_files(self):
+        pages = [[{"filename": "a.py"}] * 100 for _ in range(5)] + [[{"filename": "last.py"}]]
         with patch.object(review, "api", side_effect=pages) as get:
-            self.assertEqual(len(review.list_pr_files("owner/repo", 7, "token")), 500)
-        self.assertEqual(get.call_count, 5)
-        self.assertEqual(get.call_args.args[1], "pulls/7/files?per_page=100&page=5")
+            files = review.list_pr_files("owner/repo", 7, "token")
+        self.assertEqual(len(files), 501)
+        self.assertEqual(files[-1]["filename"], "last.py")
+        self.assertEqual(get.call_count, 6)
+        self.assertEqual(get.call_args.args[1], "pulls/7/files?per_page=100&page=6")
 
     def test_waits_for_latest_coderabbit_check(self):
         older = self.coderabbit_check("Review rate limited")
@@ -163,7 +174,7 @@ class ReviewTests(unittest.TestCase):
     def test_pending_check_times_out(self):
         check = {**self.coderabbit_check("Review rate limited"), "status": "queued"}
         with patch.object(review, "api", return_value={"check_runs": [check]}) as get, \
-                patch.object(review.time, "monotonic", side_effect=[0, 0, 295, 300]), \
+                patch.object(review.time, "monotonic", side_effect=[0, 0, 295, 295, 300]), \
                 patch.object(review.time, "sleep") as sleep:
             self.assertEqual(review.wait_for_coderabbit("owner/repo", "a" * 40, "token"), "검사 완료 대기 시간 초과")
         get.assert_called_once()
@@ -175,6 +186,42 @@ class ReviewTests(unittest.TestCase):
                 patch.object(review.time, "monotonic", side_effect=[0, 295, 300]):
             self.assertEqual(review.wait_for_coderabbit("owner/repo", "a" * 40, "token"), "검사 완료 대기 시간 초과")
         self.assertEqual(get.call_args.kwargs["timeout"], 5)
+
+    def test_rate_limited_coderabbit_commit_status_is_used_without_completed_check(self):
+        status = self.coderabbit_commit_status()
+        pending = {**self.coderabbit_check("Review in progress"), "status": "in_progress",
+                   "started_at": "2026-12-30T03:30:00Z"}
+        for checks in ([], [pending]):
+            with self.subTest(checks=checks), patch.object(review, "api", side_effect=[
+                {"check_runs": checks}, [status],
+            ]) as get:
+                self.assertEqual(review.wait_for_coderabbit("owner/repo", "a" * 40, "token"), "Review rate limited")
+                self.assertIn("/statuses?", get.call_args.args[1])
+
+    def test_commit_status_requires_trusted_bot_and_current_final_result(self):
+        status = self.coderabbit_commit_status()
+        pending = {"started_at": "2026-12-30T03:30:00Z"}
+        cases = [
+            ({**status, "creator": {"login": "another-bot[bot]"}}, None),
+            ({**status, "context": "Unrelated"}, None),
+            ({**status, "state": "pending"}, None),
+            ({**status, "created_at": "2026-12-30T03:29:59Z"}, None),
+            ({**status, "state": "failure"}, "CodeRabbit 커밋 상태 오류"),
+            ({**status, "description": "Review completed"}, "Review completed"),
+        ]
+        for value, expected in cases:
+            with self.subTest(value=value), patch.object(review, "api", return_value=[value]):
+                self.assertEqual(review.coderabbit_commit_status("owner/repo", "a" * 40, "token", pending, 45), expected)
+
+    @staticmethod
+    def coderabbit_commit_status():
+        return {
+            "context": "CodeRabbit",
+            "state": "success",
+            "description": "Review rate limited",
+            "creator": {"login": "coderabbitai[bot]"},
+            "created_at": "2026-12-30T03:31:00Z",
+        }
 
     @staticmethod
     def coderabbit_check(title):
@@ -230,11 +277,11 @@ class ReviewTests(unittest.TestCase):
         self.event = directory / "event.json"
         self.summary = directory / "summary.md"
         self.enterContext(patch.dict(os.environ, {
-            "GITHUB_EVENT_NAME": "pull_request",
+            "GITHUB_EVENT_NAME": "pull_request_target",
             "GITHUB_EVENT_PATH": str(self.event),
             "GITHUB_REPOSITORY": "owner/repo",
             "GITHUB_TOKEN": "test-token",
-            "GEMINI_API_KEY": "test-key",
+            "GEMINI_REVIEW_API_KEY": "test-key",
             "GITHUB_STEP_SUMMARY": str(self.summary),
         }))
 
@@ -242,20 +289,54 @@ class ReviewTests(unittest.TestCase):
         self.event.write_text(json.dumps({"pull_request": self.pr}), encoding="utf-8")
         return review.main()
 
-    def test_push_draft_fork_and_missing_secret_make_no_network_calls(self):
+    def test_untrusted_events_draft_fork_and_missing_environment_key_make_no_network_calls(self):
         cases = [
-            ("push", {}, {}),
+            ("push", {}, {"GITHUB_EVENT_NAME": "push"}),
+            ("untrusted pull request", {}, {"GITHUB_EVENT_NAME": "pull_request"}),
             ("draft", {"draft": True}, {}),
             ("fork", {"head": {**self.pr["head"], "repo": {"full_name": "fork/repo"}}}, {}),
-            ("missing secret", {}, {"GEMINI_API_KEY": ""}),
+            ("legacy key only", {}, {"GEMINI_REVIEW_API_KEY": "", "GEMINI_API_KEY": "legacy-key"}),
         ]
         for case, fields, env in cases:
             with self.subTest(case=case), patch.dict(self.pr, fields), \
                     patch.dict(os.environ, env), patch.object(review, "http_json") as request:
-                if case == "push":
-                    os.environ["GITHUB_EVENT_NAME"] = "push"
                 self.assertEqual(self.run_review(), 0)
                 request.assert_not_called()
+
+    def test_sensitive_change_blocks_gemini_without_logging_values_or_paths(self):
+        check = {"check_runs": [self.coderabbit_check("Review rate limited")]}
+        fake_secret = "synthetic-value-for-test"
+        cases = [
+            {"filename": "src/main/resources/application.yml", "patch": f"+  password: {fake_secret}"},
+            {"filename": "src/main/resources/application.yml", "patch": f"-  password: '{fake_secret}'"},
+            {"filename": "src/main/resources/application.yml", "patch": f"+  password: ${{DB_PASSWORD:{fake_secret}}}"},
+            {"filename": "src/main/resources/application.yml", "patch": '+  client-secret: "synthetic passphrase"'},
+            {"filename": "src/test/java/AppTest.java", "patch": "+// AIza" + "A" * 35},
+            {"filename": "config/keys/production.p12"},
+            {"filename": "env.md", "previous_filename": "infra/.env.local", "patch": "+renamed"},
+        ]
+        for file in cases:
+            with self.subTest(file=file["filename"]), \
+                    patch.object(review, "api", side_effect=[[], check, [file]]), \
+                    patch.object(review, "review_with_gemini") as gemini, \
+                    patch.object(review, "http_json") as post:
+                self.assertEqual(self.run_review(), 0)
+                gemini.assert_not_called()
+                post.assert_not_called()
+        summary = self.summary.read_text(encoding="utf-8")
+        self.assertIn("자격 증명 의심 값", summary)
+        self.assertNotIn(fake_secret, summary)
+        self.assertNotIn("production.p12", summary)
+
+    def test_secret_guard_allows_environment_references_and_placeholders(self):
+        files = [
+            {"filename": ".env.example", "patch": "+DB_PASSWORD=changeme\n+GEMINI_API_KEY=your-api-key"},
+            {"filename": "src/main/resources/application.yml",
+             "patch": "+  password: '${DB_PASSWORD}'\n+  api-key: ${GEMINI_REVIEW_API_KEY:}"},
+            {"filename": ".github/workflows/example.yml", "patch": "+  api-key: ${{ secrets.API_KEY }}"},
+            {"filename": "docker-compose.yml", "patch": "+  POSTGRES_PASSWORD: $DB_PASSWORD"},
+        ]
+        self.assertFalse(review.has_sensitive_change(files))
 
     def test_other_coderabbit_results_do_not_read_diff_or_call_gemini(self):
         for title in ("Finished", "Review skipped", "Usage pricing unavailable during trial",

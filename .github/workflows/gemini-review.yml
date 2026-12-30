@@ -1,7 +1,7 @@
 name: Gemini code review
 
 on:
-  pull_request:
+  pull_request_target:
     branches: [develop, main]
     types: [opened, reopened, synchronize, ready_for_review]
 
@@ -9,6 +9,7 @@ permissions:
   checks: read
   contents: read
   pull-requests: write
+  statuses: read
 
 # 같은 커밋을 동시에 검토하면 댓글이 중복되므로 차례로 실행한다.
 concurrency:
@@ -18,6 +19,7 @@ concurrency:
 jobs:
   review:
     if: "!github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository"
+    environment: gemini-review
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -26,15 +28,18 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.base.sha }}
           persist-credentials: false
-      - name: Review changed code
+      - name: Verify trusted reviewer
+        id: reviewer
         run: |
-          # 대상 브랜치에 대체 리뷰가 도입되기 전에는 기존 리뷰어를 호출하지 않는다.
-          if grep -q '^def wait_for_coderabbit(' .github/gemini/review.py 2>/dev/null; then
+          if grep -q '^def has_sensitive_change(' .github/gemini/review.py 2>/dev/null; then
             python3 -m unittest discover -s .github/gemini/tests -v
-            python3 .github/gemini/review.py
+            echo "ready=true" >> "$GITHUB_OUTPUT"
           else
-            echo "대상 브랜치에 CodeRabbit 대체 리뷰가 도입된 뒤 실행합니다." >> "$GITHUB_STEP_SUMMARY"
+            echo "대상 브랜치에 비밀값 전송 차단이 도입된 뒤 실행합니다." >> "$GITHUB_STEP_SUMMARY"
           fi
+      - name: Review changed code
+        if: steps.reviewer.outputs.ready == 'true'
+        run: python3 .github/gemini/review.py
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_REVIEW_API_KEY: ${{ secrets.GEMINI_REVIEW_API_KEY }}
