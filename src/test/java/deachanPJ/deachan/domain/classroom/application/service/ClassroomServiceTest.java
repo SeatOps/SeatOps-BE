@@ -64,6 +64,19 @@ class ClassroomServiceTest {
     }
 
     @Test
+    @DisplayName("마지막 단계인 버전·좌석 저장이 실패하면 예외를 삼키지 않고 그대로 던진다")
+    void create_propagatesVersionSaveFailure() {
+        // 예외가 서비스 밖으로 나가야 @Transactional이 앞 단계까지 취소
+        RuntimeException failure = new IllegalStateException("좌석 저장 실패");
+        given(classroomRepository.save(any())).willReturn(new Classroom(2L, ACADEMY_ID, "601호"));
+        given(seatTemplateRepository.save(any()))
+                .willReturn(new SeatTemplate(5L, ACADEMY_ID, 2L, "601호", true, 0L, null));
+        given(templateVersionRepository.save(any())).willThrow(failure);
+
+        assertThatThrownBy(() -> classroomService.create(command(layout()))).isSameAs(failure);
+    }
+
+    @Test
     @DisplayName("이름이 중복이면 409이고 아무것도 저장하지 않는다")
     void create_409_savesNothing() {
         given(classroomRepository.existsByName(ACADEMY_ID, "601호")).willReturn(true);

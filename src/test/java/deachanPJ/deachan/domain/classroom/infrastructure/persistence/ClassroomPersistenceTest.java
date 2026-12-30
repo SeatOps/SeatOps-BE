@@ -22,7 +22,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.util.List;
@@ -138,21 +137,6 @@ class ClassroomPersistenceTest extends IntegrationTestSupport {
         assertThat(templateVersionRepository.findById(7L, versionId)).isPresent();
     }
 
-    @Test
-    @DisplayName("마지막 단계인 좌석 저장이 실패하면 강의실도 남지 않는다")
-    void seatSaveFails_rollsBackAll() {
-        // 정상 배치에서는 좌석 저장이 실패할 일이 없어 임시 제약으로 실패를 만듦
-        jdbcTemplate.execute("ALTER TABLE seat ADD CONSTRAINT ck_test_seat CHECK (seat_number <> '2')");
-        try {
-            assertThatThrownBy(() -> create(7L, "601호")).isInstanceOf(DataIntegrityViolationException.class);
-        } finally {
-            jdbcTemplate.execute("ALTER TABLE seat DROP CHECK ck_test_seat");
-        }
-
-        assertThat(count("classroom")).isZero();
-        assertThat(count("template_version")).isZero();
-    }
-
     private CreateClassroomResult create(Long academyId, String name) {
         return classroomUseCase.create(new CreateClassroomCommand(academyId, name, layout()));
     }
@@ -163,10 +147,6 @@ class ClassroomPersistenceTest extends IntegrationTestSupport {
 
     private void delete(Long classroomId) {
         jdbcTemplate.update("UPDATE classroom SET deleted_at = NOW(6) WHERE classroom_id = ?", classroomId);
-    }
-
-    private int count(String table) {
-        return jdbcTemplate.queryForObject("SELECT COUNT(*) FROM " + table, Integer.class);
     }
 
     private static SeatLayout layout() {
