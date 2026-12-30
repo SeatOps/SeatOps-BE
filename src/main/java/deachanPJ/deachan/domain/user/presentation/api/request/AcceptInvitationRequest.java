@@ -9,7 +9,8 @@ public record AcceptInvitationRequest(
         String token,
 
         @NotBlank(message = "비밀번호를 입력해 주세요")
-        @Pattern(regexp = "^(?=.*[A-Za-z])(?=.*\\d).{8,16}$", message = "비밀번호는 영문과 숫자를 포함해 8~16자로 입력해 주세요")
+        @Pattern(regexp = "^(?=.*[A-Za-z])(?=.*\\d)[A-Za-z\\d!@#$%^&*()\\-_=+?~]{8,20}$",
+                message = "비밀번호는 영문과 숫자를 포함해 8~20자로 입력해 주세요. 특수문자는 !@#$%^&*()-_=+?~ 만 쓸 수 있습니다")
         String password,
 
         // 아이디 중복으로 인해 다시 고를 때만 보냄. 없으면 null
