@@ -66,22 +66,51 @@ class ReviewTests(unittest.TestCase):
         send.assert_called_once()
         sleep.assert_not_called()
 
-    def test_diff_limits_only_report_reviewed_paths(self):
+    def test_diff_includes_only_java_and_sql_under_src(self):
+        java = "src/main/java/Cart.java"
+        migration = "src/main/resources/db/migration/V100__cart.sql"
+        removed = "src/test/java/OldCartTest.java"
         files = [
-            {"filename": "sample/cart.py", "status": "modified", "patch": "@@ -1 +1 @@\n-a\n+b"},
-            {"filename": "image.png", "status": "added"},
+            {"filename": java, "patch": "+java change"},
+            {"filename": migration, "patch": "+sql change"},
+            {"filename": removed, "status": "removed", "patch": "-removed code"},
+            {"filename": "infra/seed.sql", "patch": "+infra change"},
+            {"filename": "src/main/resources/application.yml", "patch": "+config change"},
+            {"filename": ".github/workflows/cd.yml", "patch": "+workflow change"},
         ]
         diff, paths, omitted = review.build_diff(files)
-        self.assertIn("sample/cart.py", diff)
-        self.assertEqual(paths, ["sample/cart.py"])
-        self.assertEqual(omitted, ["image.png"])
+        self.assertEqual(paths, [java, migration])
+        self.assertEqual(omitted, [removed])
+        self.assertIn("+sql change", diff)
+        self.assertNotIn("+infra change", diff)
+        self.assertNotIn("+config change", diff)
+        self.assertNotIn("+workflow change", diff)
+
+    def test_diff_accepts_more_than_40000_characters_and_caps_at_200000(self):
+        files = [
+            {"filename": "src/main/A.java", "patch": "+" * 100_000},
+            {"filename": "src/test/ATest.java", "patch": "+" * 99_000},
+            {"filename": "src/test/BTest.java", "patch": "+" * 1_000},
+        ]
+        diff, paths, omitted = review.build_diff(files)
+        self.assertEqual(review.MAX_DIFF_CHARS, 200_000)
+        self.assertEqual(paths, ["src/main/A.java", "src/test/ATest.java"])
+        self.assertEqual(omitted, ["src/test/BTest.java"])
+        self.assertLessEqual(len(diff), 200_000)
+
+    def test_file_limit_only_counts_in_scope_code(self):
+        code = [{"filename": f"src/main/File{i}.java", "patch": "+code"} for i in range(41)]
+        config = {"filename": ".github/workflows/cd.yml", "patch": "+config"}
+        _, paths, omitted = review.build_diff([config, *code])
+        self.assertEqual(len(paths), 40)
+        self.assertEqual(omitted, ["src/main/File40.java"])
 
     def test_production_code_is_reviewed_first_when_diff_is_too_large(self):
         block = "+" * (review.MAX_DIFF_CHARS // 2)
-        names = ["docs/a.md", "k6/seed.sql", "src/test/ATest.java", "src/main/A.java"]
+        names = ["src/test/ATest.java", "src/main/A.java"]
         _, paths, omitted = review.build_diff([{"filename": name, "patch": block} for name in names])
         self.assertEqual(paths, ["src/main/A.java"])
-        self.assertEqual(omitted, ["src/test/ATest.java", "docs/a.md", "k6/seed.sql"])
+        self.assertEqual(omitted, ["src/test/ATest.java"])
 
     def test_omitted_files_are_named_up_to_limit(self):
         omitted = [f"f{i}.md" for i in range(review.MAX_OMITTED_NAMES + 3)]
@@ -221,7 +250,7 @@ class ReviewTests(unittest.TestCase):
 
     def test_rate_limited_pr_calls_gemini_and_posts_head_marker(self):
         checks = {"check_runs": [self.coderabbit_check("Review rate limited")]}
-        files = [{"filename": "a.py", "patch": "+bug"}]
+        files = [{"filename": "src/main/A.java", "patch": "+bug"}]
         result = {"summary": "검토 완료", "findings": []}
         with patch.object(review, "api", side_effect=[[], checks, files, self.pr, self.pr]), \
                 patch.object(review, "review_with_gemini", return_value=result) as gemini, \
@@ -242,7 +271,7 @@ class ReviewTests(unittest.TestCase):
 
     def test_head_change_prevents_model_call_or_comment(self):
         checks = {"check_runs": [self.coderabbit_check("Review rate limited")]}
-        files = [{"filename": "a.py", "patch": "+bug"}]
+        files = [{"filename": "src/main/A.java", "patch": "+bug"}]
         moved = {**self.pr, "head": {**self.pr["head"], "sha": "b" * 40}}
         for current_states, expected_calls in (([moved], 0), ([self.pr, moved], 1)):
             with self.subTest(expected_calls=expected_calls), \
@@ -255,13 +284,13 @@ class ReviewTests(unittest.TestCase):
 
     def test_summary_explains_when_every_file_is_omitted(self):
         checks = {"check_runs": [self.coderabbit_check("Review rate limited")]}
-        files = [{"filename": "big.py", "patch": "+" * (review.MAX_DIFF_CHARS + 1)}]
+        files = [{"filename": "src/main/Big.java", "patch": "+" * (review.MAX_DIFF_CHARS + 1)}]
         with patch.object(review, "api", side_effect=[[], checks, files, self.pr]), \
                 patch.object(review, "review_with_gemini") as gemini:
             self.run_review()
         gemini.assert_not_called()
         self.assertIn("파일 1개가 모두 제외", self.summary.read_text(encoding="utf-8"))
-        self.assertIn("`big.py`", self.summary.read_text(encoding="utf-8"))
+        self.assertIn("`src/main/Big.java`", self.summary.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":
