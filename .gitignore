@@ -299,3 +299,6 @@ __pycache__/
 *.pem
 # 서버에서 deploy.sh가 만드는 현재 업스트림
 infra/caddy/upstream.caddy
+
+# 메일 템플릿 (위의 *.html 규칙 예외)
+!src/main/resources/templates/**/*.html

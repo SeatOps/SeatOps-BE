@@ -11,4 +11,7 @@ public interface AcademyUseCase {
     Academy register(String name);
 
     List<AcademySummary> findAll(AcademySort sort);
+
+    /** 없으면 ACADEMY_NOT_FOUND */
+    Academy get(Long academyId);
 }

@@ -63,4 +63,23 @@ class AcademyServiceTest {
 
         assertThat(service.findAll(AcademySort.NAME)).isEqualTo(summaries);
     }
+
+    @Test
+    @DisplayName("있는 학원은 그대로 돌려준다")
+    void get_returnsAcademy() {
+        Academy academy = new Academy(1L, "시대원 영통", AcademyStatus.ACTIVE);
+        given(academyRepository.findById(1L)).willReturn(java.util.Optional.of(academy));
+
+        assertThat(service.get(1L)).isEqualTo(academy);
+    }
+
+    @Test
+    @DisplayName("없는 학원은 ACADEMY_NOT_FOUND다")
+    void get_throws_whenMissing() {
+        given(academyRepository.findById(1L)).willReturn(java.util.Optional.empty());
+
+        assertThatThrownBy(() -> service.get(1L))
+                .isInstanceOfSatisfying(deachanPJ.deachan.global.error.NotFoundException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(AcademyErrorCode.ACADEMY_NOT_FOUND));
+    }
 }

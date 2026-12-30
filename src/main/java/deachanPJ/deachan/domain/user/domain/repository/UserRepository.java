@@ -17,4 +17,9 @@ public interface UserRepository {
     boolean existsSuperAdmin();
 
     User save(User user);
+
+    @NotTenantScoped(reason = "아이디는 서비스 전체에서 유일하다")
+    boolean existsByUsername(String username);
+
+    boolean existsByEmail(Long academyId, String email);
 }

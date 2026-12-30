@@ -30,6 +30,16 @@ public class UserRepositoryAdapter implements UserRepository {
         return springDataUserRepository.existsByRole(Role.SUPER_ADMIN);
     }
 
+    @Override
+    public boolean existsByUsername(String username) {
+        return springDataUserRepository.existsByUsername(username);
+    }
+
+    @Override
+    public boolean existsByEmail(Long academyId, String email) {
+        return springDataUserRepository.existsByAcademyIdAndEmail(academyId, email);
+    }
+
     /** 지금은 새 계정 저장만 쓴다. 수정은 회원 관리 작업에서 더한다. */
     @Override
     public User save(User user) {

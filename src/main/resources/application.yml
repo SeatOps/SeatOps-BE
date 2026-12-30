@@ -17,6 +17,17 @@ spring:
     hibernate:
       naming:
         physical-strategy: org.hibernate.boot.model.naming.PhysicalNamingStrategyStandardImpl
+  mail:
+    # 기본값은 로컬 Mailpit 사용 실제로 메일 전송x
+    host: ${MAIL_HOST:localhost}
+    port: ${MAIL_PORT:1025}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      # 기본값은 무제한, SMTP가 응답x시 발송 스레드가 계속 묶임, 우리는 5초로 설정
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 5000
+      mail.smtp.writetimeout: 5000
 
 server:
   # 배포 때 처리 중인 요청을 마치고 끈다(기본 30초 대기)
@@ -41,6 +52,10 @@ app:
   cors:
     # 쉼표로 여러 개. prod만 기본값 없이 CORS_ALLOWED_ORIGINS를 반드시 넣는다
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:3000}
+  # 메일 속 링크의 앞부분
+  frontend-base-url: ${FRONTEND_BASE_URL:http://localhost:5173}
+  mail:
+    from: ${MAIL_USERNAME:no-reply@localhost}
 
 management:
   endpoints:
@@ -48,3 +63,7 @@ management:
       exposure:
         # prometheus는 서버 안의 Alloy만 읽는다. 바깥 /actuator/* 는 Caddy가 막는다
         include: health,prometheus
+  health:
+    # Gmail 장애가 앱 health를 DOWN으로 만들면 배포가 실패한다
+    mail:
+      enabled: false
