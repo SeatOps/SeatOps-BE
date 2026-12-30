@@ -47,7 +47,7 @@ public class SubjectController {
     @Operation(summary = "과목 이름 수정 (ADM-15)")
     @ApiResponse(responseCode = "200", description = "수정됨")
     @ApiResponse(responseCode = "404", description = "SUBJECT_NOT_FOUND")
-    @ApiResponse(responseCode = "409", description = "SUBJECT_NAME_DUPLICATED (지금 이름 그대로여도 409)")
+    @ApiResponse(responseCode = "409", description = "SUBJECT_NAME_DUPLICATED")
     @PatchMapping("/{subjectId}")
     @PreAuthorize("hasRole('ACADEMY_ADMIN')")
     @Audited(action = "SUBJECT_UPDATE", targetType = "SUBJECT", target = "#subjectId")

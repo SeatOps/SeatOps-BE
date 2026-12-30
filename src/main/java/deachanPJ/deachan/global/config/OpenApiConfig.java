@@ -1,11 +1,17 @@
 package deachanPJ.deachan.global.config;
 
+import deachanPJ.deachan.global.error.GlobalApiErrorResponse;
 import deachanPJ.deachan.global.security.LoginUser;
+import io.swagger.v3.core.converter.ModelConverters;
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.info.Info;
+import io.swagger.v3.oas.models.media.Content;
+import io.swagger.v3.oas.models.media.MediaType;
+import io.swagger.v3.oas.models.media.Schema;
 import io.swagger.v3.oas.models.security.SecurityRequirement;
 import io.swagger.v3.oas.models.security.SecurityScheme;
+import org.springdoc.core.customizers.OpenApiCustomizer;
 import org.springdoc.core.utils.SpringDocUtils;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -18,6 +24,7 @@ import org.springframework.context.annotation.Configuration;
 public class OpenApiConfig {
 
     private static final String BEARER = "bearerAuth";
+    private static final String ERROR_SCHEMA = "GlobalApiErrorResponse";
 
     static {
         // @CurrentUser LoginUser는 토큰에서 채운다. 문서에 파라미터로 나오면 academyId를 직접 넣는 API처럼 보인다
@@ -41,5 +48,32 @@ public class OpenApiConfig {
                         .bearerFormat("JWT")
                         .description("POST /api/auth/login 응답의 accessToken")))
                 .addSecurityItem(new SecurityRequirement().addList(BEARER));
+    }
+
+    /**
+     * springdoc은 @ApiResponse로 적은 404·409에도 메서드 반환 타입(성공 응답)을 붙인다.
+     * 실패 응답은 모두 GlobalApiErrorResponse 모양이므로 4xx·5xx는 그 모양으로 바꾼다.
+     */
+    @Bean
+    public OpenApiCustomizer errorResponseCustomizer() {
+        return openApi -> {
+            ModelConverters.getInstance().read(GlobalApiErrorResponse.class)
+                    .forEach(openApi.getComponents()::addSchemas);
+            Content errorContent = new Content().addMediaType(org.springframework.http.MediaType.APPLICATION_JSON_VALUE,
+                    new MediaType().schema(new Schema<>().$ref("#/components/schemas/" + ERROR_SCHEMA)));
+            if (openApi.getPaths() == null) {
+                return;
+            }
+            openApi.getPaths().values().forEach(path -> path.readOperations().forEach(operation -> {
+                if (operation.getResponses() == null) {
+                    return;
+                }
+                operation.getResponses().forEach((code, response) -> {
+                    if (code.startsWith("4") || code.startsWith("5")) {
+                        response.setContent(errorContent);
+                    }
+                });
+            }));
+        };
     }
 }

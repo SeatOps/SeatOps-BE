@@ -17,8 +17,14 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -95,6 +101,46 @@ class SubjectRepositoryAdapterTest extends IntegrationTestSupport {
 
         assertThat(findLocked(ACADEMY_ID, korean.id())).contains(korean);
         assertThat(findLocked(OTHER_ACADEMY_ID, korean.id())).isEmpty();
+    }
+
+    @Test
+    @DisplayName("이름 수정이 과목을 잠그고 있으면 삭제는 기다렸다가 진행되고, 삭제 표시가 되살아나지 않는다")
+    void lock_serializesRenameAndDelete() throws Exception {
+        Subject korean = subjectRepository.save(Subject.create(ACADEMY_ID, "국어"));
+        CountDownLatch locked = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<?> rename = pool.submit(() -> transactionTemplate.executeWithoutResult(status -> {
+                subjectRepository.findByIdForUpdate(ACADEMY_ID, korean.id()).orElseThrow();
+                locked.countDown();
+                sleep(500);
+                subjectRepository.save(new Subject(korean.id(), ACADEMY_ID, "문학"));
+            }));
+            assertThat(locked.await(5, TimeUnit.SECONDS)).isTrue();
+            long start = System.nanoTime();
+            Future<?> delete = pool.submit(() -> transactionTemplate.executeWithoutResult(status -> {
+                subjectRepository.findByIdForUpdate(ACADEMY_ID, korean.id()).orElseThrow();
+                subjectRepository.delete(ACADEMY_ID, korean.id(), NOW);
+            }));
+            rename.get(10, TimeUnit.SECONDS);
+            delete.get(10, TimeUnit.SECONDS);
+
+            assertThat(Duration.ofNanos(System.nanoTime() - start)).isGreaterThan(Duration.ofMillis(300));
+            assertThat(jdbcTemplate.queryForMap("SELECT name, deleted_at FROM subject WHERE subject_id = ?", korean.id()))
+                    .containsEntry("name", "문학")
+                    .extractingByKey("deleted_at").isNotNull();
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    private static void sleep(long millis) {
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
     }
 
     @Test

@@ -1,11 +1,24 @@
 package deachanPJ.deachan.global.config;
 
-import deachanPJ.deachan.support.IntegrationTestSupport;
+import deachanPJ.deachan.domain.auth.application.usecase.AcademySwitchUseCase;
+import deachanPJ.deachan.domain.auth.presentation.api.AcademySwitchController;
+import deachanPJ.deachan.domain.course.application.usecase.SubjectUseCase;
+import deachanPJ.deachan.domain.course.presentation.api.SubjectController;
+import deachanPJ.deachan.support.WebMvcTestSupport;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.test.web.servlet.MockMvc;
+import org.springdoc.core.configuration.SpringDocConfiguration;
+import org.springdoc.core.properties.SpringDocConfigProperties;
+import org.springdoc.core.properties.SwaggerUiConfigProperties;
+import org.springdoc.core.properties.SwaggerUiOAuthProperties;
+import org.springdoc.webmvc.core.configuration.SpringDocWebMvcConfiguration;
+import org.springdoc.webmvc.ui.SwaggerConfig;
+import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -13,11 +26,22 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** API 문서는 로그인 없이 GET으로만 열리고, 컨트롤러가 받는 로그인 사용자는 문서에 파라미터로 드러나지 않는다. */
-class OpenApiDocsTest extends IntegrationTestSupport {
+/**
+ * API 문서는 로그인 없이 GET으로만 열리고, 컨트롤러가 받는 로그인 사용자는 문서에 파라미터로 드러나지 않는다.
+ * 전체 앱 대신 컨트롤러·시큐리티·springdoc만 띄운다.
+ */
+@WebMvcTest({SubjectController.class, AcademySwitchController.class})
+@ImportAutoConfiguration({SpringDocConfiguration.class, SpringDocConfigProperties.class,
+        SpringDocWebMvcConfiguration.class, SwaggerConfig.class,
+        SwaggerUiConfigProperties.class, SwaggerUiOAuthProperties.class})
+@Import(OpenApiConfig.class)
+class OpenApiDocsTest extends WebMvcTestSupport {
 
-    @Autowired
-    MockMvc mockMvc;
+    @MockitoBean
+    SubjectUseCase subjectUseCase;
+
+    @MockitoBean
+    AcademySwitchUseCase academySwitchUseCase;
 
     @Test
     @DisplayName("로그인 없이 문서 JSON을 GET으로 받고, 과목 API와 Bearer 인증이 들어 있다")
@@ -32,13 +56,28 @@ class OpenApiDocsTest extends IntegrationTestSupport {
     }
 
     @Test
-    @DisplayName("애노테이션을 따로 달지 않아도 검증 규칙과 응답 모양이 문서에 들어간다")
+    @DisplayName("애노테이션을 따로 달지 않아도 검증 규칙과 성공 응답 모양이 문서에 들어간다")
     void apiDocs_infersFromCode() throws Exception {
         mockMvc.perform(get("/v3/api-docs"))
                 .andExpect(jsonPath("$.components.schemas.SubjectRequest.required", hasItem("name")))
                 .andExpect(jsonPath("$.components.schemas.SubjectRequest.properties.name.maxLength").value(30))
-                .andExpect(jsonPath("$.paths['/api/subjects'].post.responses['201'].content").exists())
-                .andExpect(jsonPath("$.paths['/api/subjects'].post.responses['409']").exists());
+                .andExpect(jsonPath("$.paths['/api/subjects'].post.responses['201'].content['*/*'].schema['$ref']")
+                        .value("#/components/schemas/SubjectResponse"))
+                .andExpect(jsonPath("$.paths['/api/subjects/{subjectId}'].patch.responses['200']").exists());
+    }
+
+    @Test
+    @DisplayName("404·409 같은 실패 응답은 성공 모양이 아니라 GlobalApiErrorResponse 모양이다")
+    void apiDocs_errorResponsesUseErrorSchema() throws Exception {
+        String error = "#/components/schemas/GlobalApiErrorResponse";
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(jsonPath("$.paths['/api/subjects'].post.responses['409'].content['application/json'].schema['$ref']")
+                        .value(error))
+                .andExpect(jsonPath("$.paths['/api/subjects/{subjectId}'].patch.responses['404'].content['application/json'].schema['$ref']")
+                        .value(error))
+                .andExpect(jsonPath("$.paths['/api/subjects/{subjectId}'].delete.responses['409'].content['application/json'].schema['$ref']")
+                        .value(error))
+                .andExpect(jsonPath("$.components.schemas.GlobalApiErrorResponse.properties.code").exists());
     }
 
     @Test
@@ -57,7 +96,7 @@ class OpenApiDocsTest extends IntegrationTestSupport {
     void apiDocs_hidesLoginUserEverywhere() throws Exception {
         mockMvc.perform(get("/v3/api-docs"))
                 .andExpect(jsonPath("$.paths['/api/internal/academies/{academyId}/switch'].post.parameters[*].name")
-                        .value(org.hamcrest.Matchers.contains("academyId")));
+                        .value(contains("academyId")));
     }
 
     @Test

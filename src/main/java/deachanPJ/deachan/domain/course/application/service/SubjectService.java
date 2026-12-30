@@ -42,7 +42,8 @@ public class SubjectService implements SubjectUseCase {
     @Override
     @Transactional
     public Subject rename(Long academyId, Long subjectId, String name) {
-        Subject subject = subjectRepository.findById(academyId, subjectId)
+        // 잠그고 읽어 삭제와 겹치지 않게 한다. 잠그지 않으면 이름 저장이 이미 커밋된 삭제(deleted_at)를 NULL로 되돌린다
+        Subject subject = subjectRepository.findByIdForUpdate(academyId, subjectId)
                 .orElseThrow(() -> new NotFoundException(SubjectErrorCode.SUBJECT_NOT_FOUND));
         if (subject.hasName(name)) {
             throw new ConflictException(SubjectErrorCode.SUBJECT_NAME_DUPLICATED,

@@ -78,7 +78,7 @@ class SubjectServiceTest {
     @Test
     @DisplayName("이름을 바꾸면 새 이름으로 저장한다")
     void rename_saves() {
-        given(subjectRepository.findById(ACADEMY_ID, 1L)).willReturn(Optional.of(new Subject(1L, ACADEMY_ID, "국어")));
+        given(subjectRepository.findByIdForUpdate(ACADEMY_ID, 1L)).willReturn(Optional.of(new Subject(1L, ACADEMY_ID, "국어")));
         Subject renamed = new Subject(1L, ACADEMY_ID, "문학");
         given(subjectRepository.save(renamed)).willReturn(renamed);
 
@@ -88,7 +88,7 @@ class SubjectServiceTest {
     @Test
     @DisplayName("없거나 다른 학원의 과목을 수정하면 404다")
     void rename_notFound() {
-        given(subjectRepository.findById(ACADEMY_ID, 99L)).willReturn(Optional.empty());
+        given(subjectRepository.findByIdForUpdate(ACADEMY_ID, 99L)).willReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.rename(ACADEMY_ID, 99L, "문학"))
                 .isInstanceOfSatisfying(NotFoundException.class, e ->
@@ -98,7 +98,7 @@ class SubjectServiceTest {
     @Test
     @DisplayName("지금 이름 그대로 수정하면 409이고 '중복된 이름으로 변경할 수 없습니다'를 준다")
     void rename_sameName_conflict() {
-        given(subjectRepository.findById(ACADEMY_ID, 1L)).willReturn(Optional.of(new Subject(1L, ACADEMY_ID, "국어")));
+        given(subjectRepository.findByIdForUpdate(ACADEMY_ID, 1L)).willReturn(Optional.of(new Subject(1L, ACADEMY_ID, "국어")));
 
         assertThatThrownBy(() -> service.rename(ACADEMY_ID, 1L, "국어"))
                 .isInstanceOfSatisfying(ConflictException.class, e -> {
@@ -111,7 +111,7 @@ class SubjectServiceTest {
     @Test
     @DisplayName("다른 과목과 이름이 같으면 저장소의 409('이미 있는 과목입니다')를 그대로 돌려준다")
     void rename_otherSubjectName_conflict() {
-        given(subjectRepository.findById(ACADEMY_ID, 1L)).willReturn(Optional.of(new Subject(1L, ACADEMY_ID, "국어")));
+        given(subjectRepository.findByIdForUpdate(ACADEMY_ID, 1L)).willReturn(Optional.of(new Subject(1L, ACADEMY_ID, "국어")));
         given(subjectRepository.save(new Subject(1L, ACADEMY_ID, "수학")))
                 .willThrow(new ConflictException(SubjectErrorCode.SUBJECT_NAME_DUPLICATED));
 
