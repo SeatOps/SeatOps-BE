@@ -40,8 +40,8 @@ public class AdminInvitationRepositoryAdapter implements AdminInvitationReposito
     }
 
     @Override
-    public boolean markUsed(Long academyId, Long invitationId, LocalDateTime now) {
-        return springDataAdminInvitationRepository.markUsed(academyId, invitationId, now) == 1;
+    public boolean markUsed(Long academyId, Long invitationId, LocalDateTime expiresAt, LocalDateTime now) {
+        return springDataAdminInvitationRepository.markUsed(academyId, invitationId, expiresAt, now) == 1;
     }
 
     @Override

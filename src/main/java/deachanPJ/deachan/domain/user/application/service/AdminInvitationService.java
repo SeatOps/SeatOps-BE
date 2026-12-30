@@ -97,8 +97,9 @@ public class AdminInvitationService implements AdminInvitationUseCase {
         if (userRepository.existsByEmail(invitation.getAcademyId(), invitation.getEmail())) {
             throw new ConflictException(UserErrorCode.EMAIL_DUPLICATED);
         }
-        // 조건부 UPDATE로 동시 수락 중 한 건만 통과
-        if (!adminInvitationRepository.markUsed(invitation.getAcademyId(), invitation.getId(), now)) {
+        // 조건부 UPDATE로 동시 수락 중 한 건만 통과. 그사이 재발송으로 만료된 초대도 거절
+        if (!adminInvitationRepository.markUsed(
+                invitation.getAcademyId(), invitation.getId(), invitation.getExpiresAt(), now)) {
             throw new ValidationException(UserErrorCode.INVALID_INVITATION);
         }
         try {

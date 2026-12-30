@@ -15,6 +15,18 @@ import static org.mockito.Mockito.mock;
 class AdminInvitedListenerTest {
 
     @Test
+    void onInvited_countsNonMailException() {
+        InvitationMailPort port = mock(InvitationMailPort.class);
+        SimpleMeterRegistry registry = new SimpleMeterRegistry();
+        doThrow(new IllegalStateException("template")).when(port).send(any());
+
+        new AdminInvitedListener(port, registry).onInvited(
+                new AdminInvitedEvent(1L, "대찬학원", "김원장", "ytadmin", "admin@example.com", "t"));
+
+        assertThat(registry.counter("admin.invitation.mail.failed").count()).isEqualTo(1.0);
+    }
+
+    @Test
     void onInvited_countsAndSwallowsMailException() {
         InvitationMailPort port = mock(InvitationMailPort.class);
         SimpleMeterRegistry registry = new SimpleMeterRegistry();

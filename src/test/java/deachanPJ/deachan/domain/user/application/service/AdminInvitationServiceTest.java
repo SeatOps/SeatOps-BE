@@ -131,7 +131,7 @@ class AdminInvitationServiceTest {
     @Test
     void accept_createsActiveAcademyAdmin() {
         givenValidToken();
-        given(invitations.markUsed(7L, 1L, NOW)).willReturn(true);
+        given(invitations.markUsed(7L, 1L, NOW.plusHours(1), NOW)).willReturn(true);
         given(passwordEncoder.encode("abcd1234")).willReturn("encoded");
         ArgumentCaptor<User> user = ArgumentCaptor.forClass(User.class);
         given(users.save(user.capture())).willAnswer(call -> call.getArgument(0));
@@ -152,7 +152,7 @@ class AdminInvitationServiceTest {
     @Test
     void accept_throws_whenAlreadyUsedConcurrently() {
         givenValidToken();
-        given(invitations.markUsed(7L, 1L, NOW)).willReturn(false);
+        given(invitations.markUsed(7L, 1L, NOW.plusHours(1), NOW)).willReturn(false);
 
         assertCode(() -> service.accept(accept(null)), UserErrorCode.INVALID_INVITATION);
         verify(users, never()).save(any());
@@ -161,7 +161,7 @@ class AdminInvitationServiceTest {
     @Test
     void accept_usesRequestedUsername() {
         givenValidToken();
-        given(invitations.markUsed(7L, 1L, NOW)).willReturn(true);
+        given(invitations.markUsed(7L, 1L, NOW.plusHours(1), NOW)).willReturn(true);
         given(users.save(any())).willAnswer(call -> call.getArgument(0));
 
         assertThat(service.accept(accept("newadmin"))).isEqualTo("newadmin");
@@ -174,13 +174,13 @@ class AdminInvitationServiceTest {
                 .willReturn(List.of(invitation(2L, 8L, "other@example.com")));
 
         assertCode(() -> service.accept(accept("newadmin")), UserErrorCode.LOGIN_ID_DUPLICATED);
-        verify(invitations, never()).markUsed(any(), any(), any());
+        verify(invitations, never()).markUsed(any(), any(), any(), any());
     }
 
     @Test
     void accept_mapsUniqueViolations() {
         givenValidToken();
-        given(invitations.markUsed(7L, 1L, NOW)).willReturn(true);
+        given(invitations.markUsed(7L, 1L, NOW.plusHours(1), NOW)).willReturn(true);
         given(users.save(any()))
                 .willThrow(new DataIntegrityViolationException("Duplicate entry for key 'users.uk_users_academy_email'"))
                 .willThrow(new DataIntegrityViolationException("Duplicate entry for key 'users.uk_users_username'"));

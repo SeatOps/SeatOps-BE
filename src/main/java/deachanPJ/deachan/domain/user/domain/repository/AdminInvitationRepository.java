@@ -18,8 +18,8 @@ public interface AdminInvitationRepository {
 
     AdminInvitation save(AdminInvitation invitation);
 
-    // 유효할 때만 사용 처리. 사용됨·만료면 false
-    boolean markUsed(Long academyId, Long invitationId, LocalDateTime now);
+    // 유효하고 읽은 뒤 만료 시각이 그대로일 때만 사용 처리. 아니면 false
+    boolean markUsed(Long academyId, Long invitationId, LocalDateTime expiresAt, LocalDateTime now);
 
     void expire(Long academyId, Long invitationId, LocalDateTime now);
 }

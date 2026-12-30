@@ -23,8 +23,10 @@ public interface SpringDataAdminInvitationRepository extends JpaRepository<Admin
 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("update AdminInvitationJpaEntity i set i.usedAt = :now "
-            + "where i.id = :id and i.academyId = :academyId and i.usedAt is null and i.expiresAt > :now")
-    int markUsed(@Param("academyId") Long academyId, @Param("id") Long id, @Param("now") LocalDateTime now);
+            + "where i.id = :id and i.academyId = :academyId and i.usedAt is null "
+            + "and i.expiresAt = :expiresAt and i.expiresAt > :now")
+    int markUsed(@Param("academyId") Long academyId, @Param("id") Long id,
+                 @Param("expiresAt") LocalDateTime expiresAt, @Param("now") LocalDateTime now);
 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("update AdminInvitationJpaEntity i set i.expiresAt = :now "

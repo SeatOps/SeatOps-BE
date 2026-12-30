@@ -51,10 +51,10 @@ class AdminInvitationRepositoryAdapterTest extends IntegrationTestSupport {
 
     @Test
     void markUsed_succeedsOnlyOnce() {
-        Long id = repository.save(invitation("token")).getId();
+        AdminInvitation saved = repository.save(invitation("token"));
 
-        assertThat(inTransaction(() -> repository.markUsed(7L, id, NOW))).isTrue();
-        assertThat(inTransaction(() -> repository.markUsed(7L, id, NOW))).isFalse();
+        assertThat(markUsed(saved)).isTrue();
+        assertThat(markUsed(saved)).isFalse();
         assertThat(repository.findValidByUsername("ytadmin", NOW)).isEmpty();
     }
 
@@ -68,6 +68,22 @@ class AdminInvitationRepositoryAdapterTest extends IntegrationTestSupport {
         });
 
         assertThat(repository.findValidByTokenHash(InvitationToken.hash("token"), NOW)).isEmpty();
+    }
+
+    @Test
+    void markUsed_fails_whenResentAfterRead() {
+        AdminInvitation read = repository.save(invitation("token"));
+        // 수락이 시각을 잰 직후의 재발송
+        inTransaction(() -> {
+            repository.expire(7L, read.getId(), NOW.plusNanos(1_000_000));
+            return true;
+        });
+
+        assertThat(markUsed(read)).isFalse();
+    }
+
+    private boolean markUsed(AdminInvitation invitation) {
+        return inTransaction(() -> repository.markUsed(7L, invitation.getId(), invitation.getExpiresAt(), NOW));
     }
 
     private boolean inTransaction(java.util.function.BooleanSupplier work) {
