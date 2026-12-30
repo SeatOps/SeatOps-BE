@@ -6,6 +6,8 @@ import deachanPJ.deachan.domain.user.application.usecase.InviteAdminCommand;
 import deachanPJ.deachan.domain.user.application.usecase.InviteAdminResult;
 import deachanPJ.deachan.support.WebMvcTestSupport;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -53,18 +55,22 @@ class AdminInvitationControllerTest extends WebMvcTestSupport {
         verifyNoInteractions(useCase);
     }
 
-    @Test
-    void accept_201_withoutLogin() throws Exception {
-        given(useCase.accept(new AcceptInvitationCommand("t", "abcd1234", null))).willReturn("ytadmin");
+    @ParameterizedTest
+    @ValueSource(strings = {"abcd1234", "abcd1234!@#$%^&*()-_", "abcd1234=+?~", "abcdefghij1234567890"})
+    void accept_201_withoutLogin(String password) throws Exception {
+        given(useCase.accept(new AcceptInvitationCommand("t", password, null))).willReturn("ytadmin");
 
-        accept("abcd1234")
+        accept(password)
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.username").value("ytadmin"));
     }
 
-    @Test
-    void accept_400_weakPassword() throws Exception {
-        accept("abcdefgh")
+    // 숫자 없음, 영문 없음, 7자, 21자, 허용하지 않는 글자(한글·공백·마침표)
+    @ParameterizedTest
+    @ValueSource(strings = {"abcdefgh", "12345678", "abc1234", "abcdefghij12345678901",
+            "abcd1234가", "abcd 1234", "abcd1234."})
+    void accept_400_invalidPassword(String password) throws Exception {
+        accept(password)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_INPUT"));
 
