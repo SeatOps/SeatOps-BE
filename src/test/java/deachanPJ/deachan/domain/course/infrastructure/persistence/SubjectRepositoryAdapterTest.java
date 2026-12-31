@@ -24,7 +24,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -123,8 +122,9 @@ class SubjectRepositoryAdapterTest extends IntegrationTestSupport {
                 subjectRepository.delete(ACADEMY_ID, korean.id(), NOW);
             }));
 
-            // 수정이 잠금을 쥐고 있는 동안 삭제는 끝나지 않는다
-            assertThatThrownBy(() -> delete.get(500, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+            // 삭제가 DB에서 실제로 이 행의 잠금을 기다리는지 확인한다 (잠금이 없으면 대기가 생기지 않아 실패)
+            assertThat(awaitRowLockWait("subject", 5_000)).isTrue();
+            assertThat(delete).isNotDone();
             assertThat(jdbcTemplate.queryForObject(
                     "SELECT deleted_at FROM subject WHERE subject_id = ?", LocalDateTime.class, korean.id())).isNull();
 
