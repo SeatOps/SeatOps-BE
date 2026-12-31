@@ -93,6 +93,14 @@ class RedisEmailCodeAdapterTest {
     }
 
     @Test
+    @DisplayName("남은 시간의 소수 초를 버려 카운터가 자정보다 먼저 만료되지 않는다")
+    void issue_dailyCountLastsUntilMidnight() {
+        adapter("2026-12-30T23:59:58.100+09:00").issue(PASSWORD_RESET, EMAIL, "111111");
+
+        assertThat(redis.getExpire(DAILY_KEY, TimeUnit.MILLISECONDS)).isBetween(1500L, 1900L);
+    }
+
+    @Test
     @DisplayName("3분 안의 재요청은 거절하고 기존 번호와 횟수를 둔다")
     void issue_tooSoon_keepsCode() {
         codes.issue(PASSWORD_RESET, EMAIL, "111111");

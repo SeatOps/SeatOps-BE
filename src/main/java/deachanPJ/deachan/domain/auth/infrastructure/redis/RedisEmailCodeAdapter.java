@@ -38,7 +38,7 @@ public class RedisEmailCodeAdapter implements EmailCodePort {
             end
             local count = redis.call('INCR', KEYS[3])
             if count == 1 then
-                redis.call('EXPIRE', KEYS[3], ARGV[3])
+                redis.call('PEXPIRE', KEYS[3], ARGV[3])
             end
             if count > tonumber(ARGV[4]) then
                 return -2
@@ -80,7 +80,7 @@ public class RedisEmailCodeAdapter implements EmailCodePort {
         String id = email.toLowerCase(Locale.ROOT);
         Long result = RedisFailClosed.call(() -> redisTemplate.execute(ISSUE,
                 List.of(CODE_PREFIX + purpose + ":" + id, FAIL_PREFIX + purpose + ":" + id, DAILY_PREFIX + id),
-                code, RESEND_BLOCK_MILLIS, secondsUntilMidnight(), DAILY_LIMIT, TTL_SECONDS));
+                code, RESEND_BLOCK_MILLIS, millisUntilMidnight(), DAILY_LIMIT, TTL_SECONDS));
 
         return switch (result.intValue()) {
             case 1 -> IssueResult.ISSUED;
@@ -108,10 +108,10 @@ public class RedisEmailCodeAdapter implements EmailCodePort {
         };
     }
 
-    /** 자정 직전 0초가 되면 키가 바로 지워지므로 최소 1초 */
-    private String secondsUntilMidnight() {
+    /** 초 단위는 소수점이 버려져 자정 전에 만료되므로 밀리초. 0이면 키가 바로 지워져 최소 1 */
+    private String millisUntilMidnight() {
         ZonedDateTime now = ZonedDateTime.now(clock);
         ZonedDateTime midnight = now.toLocalDate().plusDays(1).atStartOfDay(now.getZone());
-        return String.valueOf(Math.max(1, Duration.between(now, midnight).toSeconds()));
+        return String.valueOf(Math.max(1, Duration.between(now, midnight).toMillis()));
     }
 }

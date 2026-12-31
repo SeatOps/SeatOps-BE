@@ -24,7 +24,9 @@ class SmtpEmailCodeMailAdapterTest {
 
         assertThat(message.getSubject()).isEqualTo("[대찬학원] 비밀번호 재설정 인증번호");
         assertThat((String) message.getContent())
-                .contains("대찬학원", "비밀번호 재설정", "482913", ">5</span>");
+                .contains("대찬학원", "비밀번호 재설정", "731058", ">5</span>")
+                // 템플릿 기본 번호가 남으면 치환 누락
+                .doesNotContain("482913");
         assertThat(message.getFrom()[0].toString()).isEqualTo("SeatOps <no-reply@localhost>");
         assertThat(message.getAllRecipients()[0].toString()).isEqualTo("hong@example.com");
         assertThat(send("대찬학원", EmailCodePurpose.CHANGE_EMAIL).getSubject())
@@ -58,7 +60,7 @@ class SmtpEmailCodeMailAdapterTest {
         engine.setTemplateResolver(resolver);
 
         new SmtpEmailCodeMailAdapter(sender, engine, "no-reply@localhost")
-                .send(new EmailCodeMail("hong@example.com", academyName, purpose, "482913"));
+                .send(new EmailCodeMail("hong@example.com", academyName, purpose, "731058"));
 
         verify(sender).send(message);
         return message;
