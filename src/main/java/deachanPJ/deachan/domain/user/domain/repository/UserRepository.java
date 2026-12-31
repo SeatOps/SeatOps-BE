@@ -3,6 +3,7 @@ package deachanPJ.deachan.domain.user.domain.repository;
 import deachanPJ.deachan.domain.user.domain.model.User;
 import deachanPJ.deachan.global.security.NotTenantScoped;
 
+import java.util.List;
 import java.util.Optional;
 
 public interface UserRepository {
@@ -22,4 +23,7 @@ public interface UserRepository {
     boolean existsByUsername(String username);
 
     boolean existsByEmail(Long academyId, String email);
+
+    @NotTenantScoped(reason = "아이디 찾기. 로그인 전이라 학원을 알 수 없고 여러 학원에 가입했을 수 있음")
+    List<User> findAllByEmail(String email);
 }

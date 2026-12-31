@@ -26,7 +26,7 @@ public class AdminInvitedListener {
         this.mailFailed = registry.counter("admin.invitation.mail.failed");
     }
 
-    @Async(AsyncConfig.EVENT_EXECUTOR)
+    @Async(AsyncConfig.MAIL_EXECUTOR)
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onInvited(AdminInvitedEvent event) {
         try {

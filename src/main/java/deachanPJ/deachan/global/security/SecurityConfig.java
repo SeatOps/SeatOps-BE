@@ -49,7 +49,8 @@ public class SecurityConfig {
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         // 로그아웃은 액세스 토큰이 만료된 뒤에도 할 수 있게 리프레시 쿠키로만 판단한다
                         .requestMatchers(HttpMethod.POST,
-                                "/api/auth/login", "/api/auth/token/refresh", "/api/auth/logout").permitAll()
+                                "/api/auth/login", "/api/auth/token/refresh", "/api/auth/logout",
+                                "/api/auth/email-codes", "/api/auth/email-codes/verify").permitAll()
                         // prometheus는 서버 내부의 Alloy가 읽는다. 외부 /actuator/* 는 Caddy가 403으로 막는다
                         .requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/prometheus").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/join-codes/{joinCode}").permitAll()

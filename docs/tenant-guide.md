@@ -164,6 +164,8 @@ public void onCreated(ClassroomCreatedEvent event) { ... }
 - 이벤트에는 엔티티가 아니라 ID 같은 값만 담는다.
 - 잡지 않은 예외는 `event=async_task_failed`로 스택까지 남는다. 메일 발송 예외처럼 메시지에 이메일이 들어 있으면 리스너에서 잡아 `reason`만 남긴다.
 
+- 메일 발송은 `AsyncConfig.MAIL_EXECUTOR`를 쓴다. 대기열이 가득 차면 버리고 `mail.task.rejected`만 남긴다.
+
 ### 로그인 끊기
 
 사용자 정지·승인 취소·역할 변경·학원 정지를 저장하는 서비스는 같은 트랜잭션에서 이 이벤트를 낸다. 커밋된 뒤 그 사용자들의 모든 기기가 로그아웃된다.
