@@ -61,6 +61,12 @@ class OpenApiDocsTest extends WebMvcTestSupport {
                 .andExpect(jsonPath("$.paths['/api/instructors'].get.summary").value("강사 목록 조회 (ADM-22)"))
                 .andExpect(jsonPath("$.paths['/api/instructors'].post.responses['409'].content['application/json'].schema['$ref']")
                         .value("#/components/schemas/GlobalApiErrorResponse"))
+                .andExpect(jsonPath("$.paths['/api/instructors/{instructorId}'].patch.responses['200']").exists())
+                .andExpect(jsonPath("$.paths['/api/instructors/{instructorId}'].patch.responses['404'].content['application/json'].schema['$ref']")
+                        .value("#/components/schemas/GlobalApiErrorResponse"))
+                .andExpect(jsonPath("$.paths['/api/instructors/{instructorId}'].delete.responses['204']").exists())
+                .andExpect(jsonPath("$.paths['/api/instructors/{instructorId}'].delete.responses['409'].content['application/json'].schema['$ref']")
+                        .value("#/components/schemas/GlobalApiErrorResponse"))
                 .andExpect(jsonPath("$.components.securitySchemes.bearerAuth.scheme").value("bearer"));
     }
 

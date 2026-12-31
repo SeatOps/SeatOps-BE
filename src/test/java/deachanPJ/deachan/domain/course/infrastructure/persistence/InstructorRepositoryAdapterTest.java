@@ -5,6 +5,7 @@ import deachanPJ.deachan.domain.course.domain.model.Instructor;
 import deachanPJ.deachan.domain.course.domain.model.InstructorSummary;
 import deachanPJ.deachan.domain.course.domain.repository.InstructorRepository;
 import deachanPJ.deachan.global.error.ConflictException;
+import deachanPJ.deachan.global.error.NotFoundException;
 import deachanPJ.deachan.support.IntegrationTestSupport;
 import deachanPJ.deachan.support.TenantFixture;
 import org.junit.jupiter.api.AfterEach;
@@ -14,8 +15,16 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDateTime;
+import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -32,6 +41,9 @@ class InstructorRepositoryAdapterTest extends IntegrationTestSupport {
 
     @Autowired
     JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    TransactionTemplate transactionTemplate;
 
     TenantFixture fixture;
 
@@ -80,12 +92,15 @@ class InstructorRepositoryAdapterTest extends IntegrationTestSupport {
     }
 
     @Test
-    @DisplayName("삭제된 강사 이름은 다시 등록할 수 있다")
+    @DisplayName("삭제한 강사 이름은 다시 등록할 수 있고, 삭제한 강사는 잠금 조회에서 빠진다")
     void save_reuseDeletedName() {
         Instructor old = instructorRepository.save(Instructor.create(ACADEMY_ID, "신영균"));
-        jdbcTemplate.update("UPDATE instructor SET deleted_at = ? WHERE instructor_id = ?", NOW, old.id());
+        instructorRepository.delete(ACADEMY_ID, old.id(), NOW);
 
+        assertThat(findLocked(ACADEMY_ID, old.id())).isEmpty();
         assertThat(instructorRepository.save(Instructor.create(ACADEMY_ID, "신영균")).id()).isNotEqualTo(old.id());
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT deleted_at FROM instructor WHERE instructor_id = ?", LocalDateTime.class, old.id())).isEqualTo(NOW);
     }
 
     @Test
@@ -101,7 +116,7 @@ class InstructorRepositoryAdapterTest extends IntegrationTestSupport {
         Instructor shin = instructorRepository.save(Instructor.create(ACADEMY_ID, "신영균"));
         Instructor kim = instructorRepository.save(Instructor.create(ACADEMY_ID, "김철수"));
         Instructor removed = instructorRepository.save(Instructor.create(ACADEMY_ID, "가나다"));
-        jdbcTemplate.update("UPDATE instructor SET deleted_at = ? WHERE instructor_id = ?", NOW, removed.id());
+        instructorRepository.delete(ACADEMY_ID, removed.id(), NOW);
         Instructor other = instructorRepository.save(Instructor.create(OTHER_ACADEMY_ID, "나다라"));
         insertSubject(10L, ACADEMY_ID);
         insertSubject(20L, OTHER_ACADEMY_ID);
@@ -115,6 +130,106 @@ class InstructorRepositoryAdapterTest extends IntegrationTestSupport {
                 new InstructorSummary(shin.id(), "신영균", 0));
         assertThat(instructorRepository.findSummaries(OTHER_ACADEMY_ID)).containsExactly(
                 new InstructorSummary(other.id(), "나다라", 1));
+        assertThat(instructorRepository.countActiveCourses(ACADEMY_ID, kim.id())).isEqualTo(2);
+        assertThat(instructorRepository.countActiveCourses(ACADEMY_ID, shin.id())).isZero();
+        assertThat(instructorRepository.countActiveCourses(ACADEMY_ID, other.id())).isZero();
+    }
+
+    @Test
+    @DisplayName("잠금 조회는 트랜잭션 안에서 이 학원의 삭제되지 않은 강사만 찾는다")
+    void findByIdForUpdate() {
+        Instructor shin = instructorRepository.save(Instructor.create(ACADEMY_ID, "신영균"));
+
+        assertThat(findLocked(ACADEMY_ID, shin.id())).contains(shin);
+        assertThat(findLocked(OTHER_ACADEMY_ID, shin.id())).isEmpty();
+    }
+
+    @Test
+    @DisplayName("이름을 바꾸면 저장되고, 다른 강사 이름으로 바꾸면 409다")
+    void save_rename() {
+        Instructor shin = instructorRepository.save(Instructor.create(ACADEMY_ID, "신영균"));
+        instructorRepository.save(Instructor.create(ACADEMY_ID, "김철수"));
+
+        Instructor renamed = instructorRepository.save(new Instructor(shin.id(), ACADEMY_ID, "이영희"));
+
+        assertThat(renamed.name()).isEqualTo("이영희");
+        assertThat(findLocked(ACADEMY_ID, shin.id()).orElseThrow().name()).isEqualTo("이영희");
+        assertThatThrownBy(() -> instructorRepository.save(new Instructor(shin.id(), ACADEMY_ID, "김철수")))
+                .isInstanceOfSatisfying(ConflictException.class, e ->
+                        assertThat(e.getErrorCode()).isEqualTo(InstructorErrorCode.INSTRUCTOR_NAME_DUPLICATED));
+    }
+
+    @Test
+    @DisplayName("다른 학원 강사나 삭제한 강사는 고치거나 지울 수 없다(404)")
+    void rename_delete_otherAcademyOrDeleted_notFound() {
+        Instructor other = instructorRepository.save(Instructor.create(OTHER_ACADEMY_ID, "신영균"));
+        Instructor removed = instructorRepository.save(Instructor.create(ACADEMY_ID, "김철수"));
+        instructorRepository.delete(ACADEMY_ID, removed.id(), NOW);
+
+        assertThatThrownBy(() -> instructorRepository.save(new Instructor(other.id(), ACADEMY_ID, "이영희")))
+                .isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> instructorRepository.delete(ACADEMY_ID, other.id(), NOW))
+                .isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> instructorRepository.save(new Instructor(removed.id(), ACADEMY_ID, "이영희")))
+                .isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> instructorRepository.delete(ACADEMY_ID, removed.id(), NOW))
+                .isInstanceOf(NotFoundException.class);
+        assertThat(jdbcTemplate.queryForMap("SELECT name, deleted_at FROM instructor WHERE instructor_id = ?", other.id()))
+                .containsEntry("name", "신영균")
+                .containsEntry("deleted_at", null);
+    }
+
+    @Test
+    @DisplayName("이름 수정이 강사를 잠그고 있으면 삭제는 기다렸다가 진행되고, 삭제 표시가 되살아나지 않는다")
+    void lock_serializesRenameAndDelete() throws Exception {
+        Instructor shin = instructorRepository.save(Instructor.create(ACADEMY_ID, "신영균"));
+        CountDownLatch locked = new CountDownLatch(1);
+        CountDownLatch releaseRename = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<?> rename = pool.submit(() -> transactionTemplate.executeWithoutResult(status -> {
+                instructorRepository.findByIdForUpdate(ACADEMY_ID, shin.id()).orElseThrow();
+                locked.countDown();
+                await(releaseRename);
+                instructorRepository.save(new Instructor(shin.id(), ACADEMY_ID, "김철수"));
+            }));
+            assertThat(locked.await(5, TimeUnit.SECONDS)).isTrue();
+            Future<?> delete = pool.submit(() -> transactionTemplate.executeWithoutResult(status -> {
+                instructorRepository.findByIdForUpdate(ACADEMY_ID, shin.id()).orElseThrow();
+                instructorRepository.delete(ACADEMY_ID, shin.id(), NOW);
+            }));
+
+            // 수정이 잠금을 쥐고 있는 동안 삭제는 끝나지 않는다
+            assertThatThrownBy(() -> delete.get(500, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+            assertThat(jdbcTemplate.queryForObject(
+                    "SELECT deleted_at FROM instructor WHERE instructor_id = ?", LocalDateTime.class, shin.id())).isNull();
+
+            releaseRename.countDown();
+            rename.get(10, TimeUnit.SECONDS);
+            delete.get(10, TimeUnit.SECONDS);
+
+            assertThat(jdbcTemplate.queryForMap("SELECT name, deleted_at FROM instructor WHERE instructor_id = ?", shin.id()))
+                    .containsEntry("name", "김철수")
+                    .extractingByKey("deleted_at").isNotNull();
+        } finally {
+            releaseRename.countDown();
+            pool.shutdownNow();
+        }
+    }
+
+    private Optional<Instructor> findLocked(Long academyId, Long instructorId) {
+        return transactionTemplate.execute(status -> instructorRepository.findByIdForUpdate(academyId, instructorId));
+    }
+
+    private static void await(CountDownLatch latch) {
+        try {
+            if (!latch.await(10, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("잠금 해제 신호를 받지 못함");
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
     }
 
     private void insertSubject(long id, long academyId) {

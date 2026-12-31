@@ -35,4 +35,8 @@ public class InstructorJpaEntity extends SoftDeleteEntity {
         entity.name = name;
         return entity;
     }
+
+    public void rename(String name) {
+        this.name = name;
+    }
 }

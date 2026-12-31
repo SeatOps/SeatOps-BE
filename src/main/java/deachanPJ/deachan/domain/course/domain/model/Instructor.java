@@ -6,4 +6,8 @@ public record Instructor(Long id, Long academyId, String name) {
     public static Instructor create(Long academyId, String name) {
         return new Instructor(null, academyId, name);
     }
+
+    public boolean hasName(String other) {
+        return name.equals(other);
+    }
 }
