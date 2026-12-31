@@ -6,6 +6,7 @@ import deachanPJ.deachan.global.security.Role;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
+import java.util.List;
 import java.util.Optional;
 
 @Repository
@@ -38,6 +39,11 @@ public class UserRepositoryAdapter implements UserRepository {
     @Override
     public boolean existsByEmail(Long academyId, String email) {
         return springDataUserRepository.existsByAcademyIdAndEmail(academyId, email);
+    }
+
+    @Override
+    public List<User> findAllByEmail(String email) {
+        return springDataUserRepository.findAllByEmail(email).stream().map(userPersistenceMapper::toDomain).toList();
     }
 
     /** 지금은 새 계정 저장만 쓴다. 수정은 회원 관리 작업에서 더한다. */

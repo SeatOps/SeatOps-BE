@@ -1,0 +1,10 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="UTF-8"><title>인증번호</title></head>
+<!-- 임시 템플릿. 디자인은 프론트 담당, 변수 이름 유지 필요 -->
+<body style="font-family: 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;">
+<p><strong th:text="${academyName} ?: 'SeatOps'">대찬학원</strong> <span th:text="${purposeLabel}">회원가입</span> 인증번호입니다.</p>
+<p style="font-size: 24px;"><strong th:text="${code}">482913</strong></p>
+<p><span th:text="${expiresInMinutes}">5</span>분 안에 입력해 주세요.</p>
+</body>
+</html>
