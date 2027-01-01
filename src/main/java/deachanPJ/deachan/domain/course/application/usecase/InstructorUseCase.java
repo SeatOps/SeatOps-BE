@@ -11,4 +11,10 @@ public interface InstructorUseCase {
     Instructor register(Long academyId, String name);
 
     List<InstructorSummary> findAll(Long academyId);
+
+    /** 없으면 INSTRUCTOR_NOT_FOUND, 지금 이름이나 다른 강사 이름이면 INSTRUCTOR_NAME_DUPLICATED */
+    Instructor rename(Long academyId, Long instructorId, String name);
+
+    /** 없으면 INSTRUCTOR_NOT_FOUND, 이 강사를 쓰는 수업명이 남아 있으면 INSTRUCTOR_IN_USE */
+    void delete(Long academyId, Long instructorId);
 }

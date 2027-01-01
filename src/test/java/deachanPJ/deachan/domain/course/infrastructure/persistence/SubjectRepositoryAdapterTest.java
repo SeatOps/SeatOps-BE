@@ -17,7 +17,6 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
@@ -108,35 +107,45 @@ class SubjectRepositoryAdapterTest extends IntegrationTestSupport {
     void lock_serializesRenameAndDelete() throws Exception {
         Subject korean = subjectRepository.save(Subject.create(ACADEMY_ID, "국어"));
         CountDownLatch locked = new CountDownLatch(1);
+        CountDownLatch releaseRename = new CountDownLatch(1);
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
             Future<?> rename = pool.submit(() -> transactionTemplate.executeWithoutResult(status -> {
                 subjectRepository.findByIdForUpdate(ACADEMY_ID, korean.id()).orElseThrow();
                 locked.countDown();
-                sleep(500);
+                await(releaseRename);
                 subjectRepository.save(new Subject(korean.id(), ACADEMY_ID, "문학"));
             }));
             assertThat(locked.await(5, TimeUnit.SECONDS)).isTrue();
-            long start = System.nanoTime();
             Future<?> delete = pool.submit(() -> transactionTemplate.executeWithoutResult(status -> {
                 subjectRepository.findByIdForUpdate(ACADEMY_ID, korean.id()).orElseThrow();
                 subjectRepository.delete(ACADEMY_ID, korean.id(), NOW);
             }));
+
+            // 삭제가 DB에서 실제로 이 행의 잠금을 기다리는지 확인한다 (잠금이 없으면 대기가 생기지 않아 실패)
+            assertThat(awaitRowLockWait("subject", 5_000)).isTrue();
+            assertThat(delete).isNotDone();
+            assertThat(jdbcTemplate.queryForObject(
+                    "SELECT deleted_at FROM subject WHERE subject_id = ?", LocalDateTime.class, korean.id())).isNull();
+
+            releaseRename.countDown();
             rename.get(10, TimeUnit.SECONDS);
             delete.get(10, TimeUnit.SECONDS);
 
-            assertThat(Duration.ofNanos(System.nanoTime() - start)).isGreaterThan(Duration.ofMillis(300));
             assertThat(jdbcTemplate.queryForMap("SELECT name, deleted_at FROM subject WHERE subject_id = ?", korean.id()))
                     .containsEntry("name", "문학")
                     .extractingByKey("deleted_at").isNotNull();
         } finally {
+            releaseRename.countDown();
             pool.shutdownNow();
         }
     }
 
-    private static void sleep(long millis) {
+    private static void await(CountDownLatch latch) {
         try {
-            Thread.sleep(millis);
+            if (!latch.await(10, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("잠금 해제 신호를 받지 못함");
+            }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException(e);
