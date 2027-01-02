@@ -5,6 +5,10 @@ import deachanPJ.deachan.domain.user.domain.repository.UserRepository;
 import deachanPJ.deachan.global.security.Role;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Clock;
+import java.time.LocalDateTime;
 
 import java.util.List;
 import java.util.Optional;
@@ -15,6 +19,7 @@ public class UserRepositoryAdapter implements UserRepository {
 
     private final SpringDataUserRepository springDataUserRepository;
     private final UserPersistenceMapper userPersistenceMapper;
+    private final Clock clock;
 
     @Override
     public Optional<User> findByUsername(String username) {
@@ -44,6 +49,12 @@ public class UserRepositoryAdapter implements UserRepository {
     @Override
     public List<User> findAllByEmail(String email) {
         return springDataUserRepository.findAllByEmail(email).stream().map(userPersistenceMapper::toDomain).toList();
+    }
+
+    @Override
+    @Transactional
+    public boolean updatePassword(Long academyId, Long userId, String passwordHash) {
+        return springDataUserRepository.updatePassword(academyId, userId, passwordHash, LocalDateTime.now(clock)) == 1;
     }
 
     /** 지금은 새 계정 저장만 쓴다. 수정은 회원 관리 작업에서 더한다. */

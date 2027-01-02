@@ -170,6 +170,42 @@ class RedisEmailCodeAdapterTest {
         assertThat(codes.issue(PASSWORD_RESET, EMAIL, "222222")).isEqualTo(IssueResult.TOO_SOON);
     }
 
+    @Test
+    @DisplayName("consume은 맞으면 번호와 오답 횟수를 지워 한 번만 쓸 수 있다")
+    void consume_onlyOnce() {
+        codes.issue(PASSWORD_RESET, EMAIL, "111111");
+        codes.verify(PASSWORD_RESET, EMAIL, "000000");
+
+        assertThat(codes.consume(PASSWORD_RESET, EMAIL, "111111").status()).isEqualTo(VerifyResult.Status.MATCHED);
+
+        assertThat(redis.hasKey(CODE_KEY)).isFalse();
+        assertThat(redis.hasKey(FAIL_KEY)).isFalse();
+        assertThat(redis.opsForValue().get(DAILY_KEY)).isEqualTo("1");
+        assertThat(codes.consume(PASSWORD_RESET, EMAIL, "111111")).isEqualTo(VerifyResult.mismatched());
+    }
+
+    @Test
+    @DisplayName("consume의 오답은 확인과 같은 횟수를 세고 5회째에 번호를 지운다")
+    void consume_sharesFailures() {
+        codes.issue(PASSWORD_RESET, EMAIL, "111111");
+        for (int i = 0; i < 4; i++) {
+            codes.verify(PASSWORD_RESET, EMAIL, "000000");
+        }
+
+        assertThat(codes.consume(PASSWORD_RESET, EMAIL, "000000")).isEqualTo(VerifyResult.tooManyAttempts());
+        assertThat(codes.consume(PASSWORD_RESET, EMAIL, "111111")).isEqualTo(VerifyResult.tooManyAttempts());
+        assertThat(redis.hasKey(CODE_KEY)).isFalse();
+    }
+
+    @RepeatedTest(20)
+    @DisplayName("같은 번호를 동시에 써도 하나만 성공")
+    void consume_concurrent() throws Exception {
+        codes.issue(PASSWORD_RESET, EMAIL, "111111");
+
+        assertThat(inParallel(8, () -> codes.consume(PASSWORD_RESET, EMAIL, "111111").status()))
+                .filteredOn(VerifyResult.Status.MATCHED::equals).hasSize(1);
+    }
+
     @RepeatedTest(20)
     @DisplayName("동시에 요청해도 발급은 하나, 오답은 5회를 넘기지 못한다")
     void concurrent() throws Exception {
@@ -208,6 +244,7 @@ class RedisEmailCodeAdapterTest {
 
             assertUnavailable(() -> down.issue(PASSWORD_RESET, EMAIL, "111111"));
             assertUnavailable(() -> down.verify(PASSWORD_RESET, EMAIL, "111111"));
+            assertUnavailable(() -> down.consume(PASSWORD_RESET, EMAIL, "111111"));
         } finally {
             broken.destroy();
         }

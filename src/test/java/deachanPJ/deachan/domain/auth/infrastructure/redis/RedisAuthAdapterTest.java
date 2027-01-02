@@ -177,6 +177,22 @@ class RedisAuthAdapterTest {
 
     @Test
     @DisplayName("Redis에 연결할 수 없으면 통과시키지 않고 503 예외를 던진다")
+    void unlockRemovesLockAndFailures() {
+        for (int i = 0; i < 5; i++) {
+            attempts.recordFailure("hong123");
+        }
+        attempts.recordFailure("hong123");
+        attempts.recordFailure("kim123");
+
+        attempts.unlock("hong123");
+        attempts.unlock("nobody");
+
+        assertThat(attempts.isLocked("hong123")).isFalse();
+        assertThat(redis.hasKey("login-fail:hong123")).isFalse();
+        assertThat(redis.hasKey("login-fail:kim123")).isTrue();
+    }
+
+    @Test
     void failsClosed() {
         LettuceConnectionFactory broken = connect("localhost", 1);
         try {
@@ -184,6 +200,7 @@ class RedisAuthAdapterTest {
 
             assertUnavailable(() -> new RedisRefreshSessionAdapter(template).rotate(PHONE, "token-a", "token-b"));
             assertUnavailable(() -> new RedisLoginAttemptAdapter(template).isLocked("hong123"));
+            assertUnavailable(() -> new RedisLoginAttemptAdapter(template).unlock("hong123"));
         } finally {
             broken.destroy();
         }

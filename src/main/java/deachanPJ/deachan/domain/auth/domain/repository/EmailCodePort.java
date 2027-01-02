@@ -14,4 +14,7 @@ public interface EmailCodePort {
 
     /** 번호 비교. 맞아도 지우지 않음 */
     VerifyResult verify(EmailCodePurpose purpose, String email, String code);
+
+    /** 번호 비교 후 맞으면 삭제. 같은 번호로는 한 번만 성공. 오답 횟수는 verify와 공유 */
+    VerifyResult consume(EmailCodePurpose purpose, String email, String code);
 }

@@ -48,7 +48,7 @@ public class RedisEmailCodeAdapter implements EmailCodePort {
             return 1
             """, Long.class);
 
-    /** 시도 초과 확인 → 번호 비교 → 틀리면 횟수 증가, 5회째에 번호 삭제. 맞으면 남은 초 반환 */
+    /** 시도 초과 확인 → 번호 비교 → 틀리면 횟수 증가, 5회째에 번호 삭제. 맞으면 남은 초 반환하고, ARGV[4]가 1이면 번호 삭제 */
     private static final RedisScript<Long> VERIFY = new DefaultRedisScript<>("""
             if tonumber(redis.call('GET', KEYS[2]) or '0') >= tonumber(ARGV[2]) then
                 return -2
@@ -58,7 +58,11 @@ public class RedisEmailCodeAdapter implements EmailCodePort {
                 return -1
             end
             if stored == ARGV[1] then
-                return math.max(1, math.ceil(redis.call('PTTL', KEYS[1]) / 1000))
+                local remaining = math.max(1, math.ceil(redis.call('PTTL', KEYS[1]) / 1000))
+                if ARGV[4] == '1' then
+                    redis.call('DEL', KEYS[1], KEYS[2])
+                end
+                return remaining
             end
             local fails = redis.call('INCR', KEYS[2])
             if fails == 1 then
@@ -92,10 +96,19 @@ public class RedisEmailCodeAdapter implements EmailCodePort {
 
     @Override
     public VerifyResult verify(EmailCodePurpose purpose, String email, String code) {
+        return check(purpose, email, code, false);
+    }
+
+    @Override
+    public VerifyResult consume(EmailCodePurpose purpose, String email, String code) {
+        return check(purpose, email, code, true);
+    }
+
+    private VerifyResult check(EmailCodePurpose purpose, String email, String code, boolean deleteOnMatch) {
         String id = email.toLowerCase(Locale.ROOT);
         Long result = RedisFailClosed.call(() -> redisTemplate.execute(VERIFY,
                 List.of(CODE_PREFIX + purpose + ":" + id, FAIL_PREFIX + purpose + ":" + id),
-                code, MAX_FAILURES, TTL_SECONDS));
+                code, MAX_FAILURES, TTL_SECONDS, deleteOnMatch ? "1" : "0"));
 
         if (result > 0) {
             return VerifyResult.matched(result.intValue());

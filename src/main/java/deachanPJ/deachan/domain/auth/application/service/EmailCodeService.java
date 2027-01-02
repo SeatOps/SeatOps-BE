@@ -82,7 +82,11 @@ public class EmailCodeService implements EmailCodeUseCase {
         if (purpose != EmailCodePurpose.SIGNUP && purpose != EmailCodePurpose.PASSWORD_RESET) {
             throw invalid("purpose", "회원가입, 비밀번호 재설정만 확인할 수 있습니다");
         }
-        VerifyResult result = emailCodePort.verify(purpose, email, code);
+        return requireMatched(emailCodePort.verify(purpose, email, code));
+    }
+
+    /** @return 남은 초 */
+    static int requireMatched(VerifyResult result) {
         return switch (result.status()) {
             case MATCHED -> result.expiresInSeconds();
             case MISMATCHED -> throw new ValidationException(AuthErrorCode.INVALID_EMAIL_CODE);
@@ -92,7 +96,7 @@ public class EmailCodeService implements EmailCodeUseCase {
 
     private Target findLoginIdTarget(SendEmailCodeCommand command) {
         return userRepository.findAllByEmail(command.email()).stream()
-                .filter(user -> isMember(user, command.email()))
+                .filter(user -> user.isRecoverableBy(command.email()))
                 .findFirst()
                 .map(user -> new Target(user.getEmail(), null))
                 .orElse(null);
@@ -103,7 +107,7 @@ public class EmailCodeService implements EmailCodeUseCase {
             throw invalid("username", "아이디를 입력해 주세요");
         }
         return userRepository.findByUsername(command.username())
-                .filter(user -> isMember(user, command.email()))
+                .filter(user -> user.isRecoverableBy(command.email()))
                 .map(user -> new Target(user.getEmail(), user.getAcademyId()))
                 .orElse(null);
     }
@@ -128,12 +132,6 @@ public class EmailCodeService implements EmailCodeUseCase {
             throw new ConflictException(UserErrorCode.EMAIL_DUPLICATED);
         }
         return new Target(command.email(), command.academyId());
-    }
-
-    /** 학생·원장이고 이메일이 대소문자만 다른 경우까지 일치. DB는 악센트도 같게 보므로 한 번 더 비교 */
-    private boolean isMember(User user, String email) {
-        return (user.getRole() == Role.STUDENT || user.getRole() == Role.ACADEMY_ADMIN)
-                && user.getEmail().toLowerCase(Locale.ROOT).equals(email.toLowerCase(Locale.ROOT));
     }
 
     private ValidationException invalid(String field, String reason) {
