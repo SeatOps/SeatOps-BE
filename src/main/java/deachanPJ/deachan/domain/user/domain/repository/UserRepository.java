@@ -26,4 +26,7 @@ public interface UserRepository {
 
     @NotTenantScoped(reason = "아이디 찾기. 로그인 전이라 학원을 알 수 없고 여러 학원에 가입했을 수 있음")
     List<User> findAllByEmail(String email);
+
+    /** @return 바뀐 계정이 없으면 false */
+    boolean updatePassword(Long academyId, Long userId, String passwordHash);
 }

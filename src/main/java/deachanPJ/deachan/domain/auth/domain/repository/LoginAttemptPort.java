@@ -12,4 +12,7 @@ public interface LoginAttemptPort {
     boolean recordFailure(String username);
 
     void clearFailures(String username);
+
+    /** 잠금과 실패 횟수를 모두 삭제. 본인 확인이 끝난 비밀번호 재설정용 */
+    void unlock(String username);
 }

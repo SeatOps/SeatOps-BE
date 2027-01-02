@@ -18,7 +18,8 @@ public enum AuthErrorCode implements ErrorCode {
     INVALID_EMAIL_CODE(HttpStatus.BAD_REQUEST, "인증번호가 올바르지 않거나 만료되었습니다"),
     TOO_MANY_REQUESTS(HttpStatus.TOO_MANY_REQUESTS, "3분 후에 다시 요청해 주세요"),
     DAILY_LIMIT_EXCEEDED(HttpStatus.TOO_MANY_REQUESTS, "오늘 인증번호 요청 횟수를 넘었습니다. 내일 다시 시도해 주세요"),
-    TOO_MANY_ATTEMPTS(HttpStatus.TOO_MANY_REQUESTS, "인증번호를 5회 틀렸습니다. 인증번호를 다시 받아 주세요");
+    TOO_MANY_ATTEMPTS(HttpStatus.TOO_MANY_REQUESTS, "인증번호를 5회 틀렸습니다. 인증번호를 다시 받아 주세요"),
+    MEMBER_NOT_FOUND(HttpStatus.NOT_FOUND, "입력한 정보와 일치하는 회원이 없습니다");
 
     private final HttpStatus httpStatus;
     private final String message;

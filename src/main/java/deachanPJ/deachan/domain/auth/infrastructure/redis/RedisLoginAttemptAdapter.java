@@ -53,4 +53,9 @@ public class RedisLoginAttemptAdapter implements LoginAttemptPort {
     public void clearFailures(String username) {
         RedisFailClosed.call(() -> redisTemplate.delete(FAIL_PREFIX + username));
     }
+
+    @Override
+    public void unlock(String username) {
+        RedisFailClosed.call(() -> redisTemplate.delete(List.of(FAIL_PREFIX + username, LOCK_PREFIX + username)));
+    }
 }
